@@ -12,3 +12,4 @@ All notable changes are documented here. The format follows
 - CI workflow: lint, strict type-check and unit tests with coverage on every push and pull request.
 - `PipelineConfig` (Pydantic, frozen) with `config_hash()`, the SHA-256 of its sorted JSON, plus `load_config()` and `configs/pipelines/baseline.yaml`.
 - Markdown loader (`pipeline/loaders.py`): strips YAML front matter into metadata, splits each document into sections with heading paths and character offsets, and computes a corpus hash.
+- Chunkers (`pipeline/chunkers.py`): fixed-token, recursive and heading-aware, behind one `Chunker` interface and chosen by `PipelineConfig.chunker`. Chunks are exact slices with stable `doc_id#chunk_n` ids; token counting is pluggable.
