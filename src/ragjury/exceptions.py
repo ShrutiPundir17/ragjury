@@ -28,6 +28,10 @@ class CorpusError(RAGJuryError):
     """A corpus folder or document cannot be read or parsed."""
 
 
+class RetrievalError(RAGJuryError):
+    """A retriever was queried before indexing, or its index failed."""
+
+
 class DatasetError(RAGJuryError):
     """A golden set or label file fails validation."""
 

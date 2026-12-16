@@ -15,3 +15,4 @@ All notable changes are documented here. The format follows
 - Chunkers (`pipeline/chunkers.py`): fixed-token, recursive and heading-aware, behind one `Chunker` interface and chosen by `PipelineConfig.chunker`. Chunks are exact slices with stable `doc_id#chunk_n` ids; token counting is pluggable.
 - Embedders (`pipeline/embedders.py`): sentence-transformers wrapper with batch encoding, model-specific query/document prefixes, and an on-disk SQLite embedding cache keyed by (model, text hash).
 - Dependencies: `sentence-transformers`, `numpy`, `torch` (CPU-only build on Linux, so CI skips the CUDA libraries).
+- Retrievers (`pipeline/retrievers.py`): Chroma dense (cosine, persistent index reused when unchanged), BM25 (Lucene IDF), and hybrid with reciprocal rank fusion, behind one `Retriever` interface and chosen by `PipelineConfig.retriever`.
