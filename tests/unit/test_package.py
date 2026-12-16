@@ -3,6 +3,7 @@ import re
 import ragjury
 from ragjury.exceptions import (
     ConfigError,
+    CorpusError,
     DatasetError,
     GateError,
     JudgeError,
@@ -16,5 +17,5 @@ def test_version_is_pep440() -> None:
 
 
 def test_all_errors_share_one_base() -> None:
-    for error in (ConfigError, DatasetError, GateError, JudgeError, ProviderError):
+    for error in (ConfigError, CorpusError, DatasetError, GateError, JudgeError, ProviderError):
         assert issubclass(error, RAGJuryError)

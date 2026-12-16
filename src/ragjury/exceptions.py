@@ -24,6 +24,10 @@ class JudgeError(RAGJuryError):
     """
 
 
+class CorpusError(RAGJuryError):
+    """A corpus folder or document cannot be read or parsed."""
+
+
 class DatasetError(RAGJuryError):
     """A golden set or label file fails validation."""
 
