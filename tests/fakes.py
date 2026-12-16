@@ -8,6 +8,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from ragjury.pipeline.embedders import Vectors
+from ragjury.providers.base import Completion, CompletionRequest
 
 FAKE_DIMENSION = 8
 
@@ -56,3 +57,34 @@ class FakeEncoder:
     def encoded(self) -> list[str]:
         """Every text encoded so far, in order."""
         return [text for call in self.calls for text in call]
+
+
+class FakeProvider:
+    """A `Provider` that replies from a script and records every request.
+
+    Each entry of ``script`` is either reply text or an exception to raise; once the
+    script runs out, it echoes the prompt.
+    """
+
+    def __init__(self, name: str = "ollama", script: Sequence[str | Exception] = ()) -> None:
+        self.name = name
+        self.script = list(script)
+        self.requests: list[CompletionRequest] = []
+        self.closed = False
+
+    def complete(self, request: CompletionRequest) -> Completion:
+        self.requests.append(request)
+        reply = self.script.pop(0) if self.script else f"echo: {request.prompt}"
+        if isinstance(reply, Exception):
+            raise reply
+        return Completion(
+            text=reply,
+            provider=self.name,
+            model=request.model,
+            prompt_tokens=len(request.prompt.split()),
+            completion_tokens=len(reply.split()),
+            latency_ms=12.5,
+        )
+
+    def close(self) -> None:
+        self.closed = True
