@@ -17,6 +17,7 @@ classifiers = [
 ]
 # Runtime dependencies are added phase by phase, when the code that uses them lands.
 dependencies = [
+    "chromadb>=1.0",
     "numpy>=1.26",
     "pydantic>=2.7",
     "pyyaml>=6.0",
