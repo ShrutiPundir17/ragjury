@@ -19,7 +19,7 @@ BASELINE_YAML = REPO_ROOT / "configs" / "pipelines" / "baseline.yaml"
 
 # Hash of the default config. Stored runs are keyed by this value, so a change here means
 # every earlier run hash changes too: only update it on purpose, with a changelog entry.
-DEFAULT_HASH = "385d85066209b495c7eab7834792b8173027f4a7a48b419156d3d449edb9881a"
+DEFAULT_HASH = "5dc371a89d5f297dafd77aa5e9dfb7d7884098d34932c509f024ec5f95a61f4f"
 
 # One changed value per setting that affects results.
 CHANGES: dict[str, Any] = {
@@ -31,7 +31,7 @@ CHANGES: dict[str, Any] = {
     "top_k": 10,
     "reranker": "BAAI/bge-reranker-base",
     "generator_model": "llama3.1:8b",
-    "prompt_id": "grounded_v2",
+    "prompt_id": "grounded_v1",
     "temperature": 0.7,
     "seed": 7,
 }
@@ -118,7 +118,7 @@ class TestValidation:
             setattr(config, "top_k", 10)  # noqa: B010
 
     def test_strips_whitespace(self) -> None:
-        assert PipelineConfig(prompt_id=" grounded_v1 ").config_hash() == DEFAULT_HASH
+        assert PipelineConfig(prompt_id=" grounded_v2 ").config_hash() == DEFAULT_HASH
 
 
 class TestLoadConfig:

@@ -23,6 +23,7 @@ from ragjury.providers.retry import RetryPolicy
 from tests.fakes import FakeProvider
 
 CORS = "tutorial/cors.md#chunk_3"
+GROUNDED_V1_SHA256 = "da764d8236d9dade7355787170dd0570de4aac09ff1689e68f2edf67bff86c03"
 PATHS = "tutorial/path-params.md#chunk_0"
 
 
@@ -45,14 +46,15 @@ def generator(script: list[str | Exception], **kwargs: object) -> tuple[LLMGener
 
 
 class TestPrompts:
-    def test_grounded_v1_is_shipped(self) -> None:
-        assert "grounded_v1" in available_prompts()
-        prompt = load_prompt("grounded_v1")
+    @pytest.mark.parametrize("prompt_id", ["grounded_v1", "grounded_v2"])
+    def test_shipped_prompts(self, prompt_id: str) -> None:
+        assert prompt_id in available_prompts()
+        prompt = load_prompt(prompt_id)
         assert REFUSAL in prompt.system
         assert len(prompt.sha256) == 64
 
     def test_render_substitutes_without_touching_braces(self) -> None:
-        system, user = load_prompt("grounded_v1").render("What is {x}?", "code: {'a': 1} $HOME")
+        system, user = load_prompt("grounded_v2").render("What is {x}?", "code: {'a': 1} $HOME")
         assert "What is {x}?" in user
         assert "code: {'a': 1} $HOME" in user
         assert "$context" not in system + user
@@ -61,6 +63,17 @@ class TestPrompts:
     def test_unknown_prompt(self, prompt_id: str) -> None:
         with pytest.raises(ConfigError, match="unknown prompt_id"):
             load_prompt(prompt_id)
+
+    def test_v2_has_no_example_folder_to_copy(self) -> None:
+        # v1's example "[docs/page.md#chunk_3]" made models prefix real ids with "docs/".
+        assert "docs/page.md" in load_prompt("grounded_v1").system
+        v2 = load_prompt("grounded_v2").system
+        assert "#chunk_" not in v2  # no example id that could be copied as a citation
+        assert "exactly as it is written on the passage's first line" in v2
+
+    def test_released_prompts_are_unchanged(self) -> None:
+        # Stored runs reference these hashes; a new prompt version must get a new id.
+        assert load_prompt("grounded_v1").sha256 == GROUNDED_V1_SHA256
 
 
 class TestFormatContext:
@@ -86,6 +99,30 @@ class TestParseCitations:
     def test_ignores_brackets_that_are_not_chunk_ids(self) -> None:
         text = "Set allow_origins=['*'] or see [the docs] and [1]."
         assert parse_citations(text, [CORS]) == ([], [])
+
+    def test_extra_leading_folder_is_credited(self) -> None:
+        body = "tutorial/body.md#chunk_0"
+        text = "Declare a model [docs/tutorial/body.md#chunk_0]."
+        assert parse_citations(text, [body, PATHS]) == ([body], [])
+
+    def test_missing_leading_folder_is_credited(self) -> None:
+        assert parse_citations("Use it [cors.md#chunk_3].", [CORS, PATHS]) == ([CORS], [])
+
+    def test_ambiguous_short_id_is_not_credited(self) -> None:
+        allowed = ["tutorial/index.md#chunk_0", "advanced/index.md#chunk_0"]
+        assert parse_citations("See [index.md#chunk_0].", allowed) == ([], ["index.md#chunk_0"])
+
+    def test_partial_names_do_not_match(self) -> None:
+        # "rs.md" is the end of "tutorial/cors.md" but not a whole folder step.
+        text = "See [rs.md#chunk_3] and [x/tutorial/cors.md#chunk_4]."
+        assert parse_citations(text, [CORS]) == (
+            [],
+            ["rs.md#chunk_3", "x/tutorial/cors.md#chunk_4"],
+        )
+
+    def test_variants_of_one_id_count_once(self) -> None:
+        text = f"A [{CORS}]. B [docs/{CORS}]."
+        assert parse_citations(text, [CORS]) == ([CORS], [])
 
 
 class TestIsRefusal:
@@ -115,7 +152,7 @@ class TestLLMGenerator:
         result = gen.generate("  How do I add CORS? ", CONTEXTS)
         request = fake.requests[0]
         assert request.model == "qwen2.5:7b-instruct"
-        assert request.system is not None and "Cite every passage" in request.system
+        assert request.system == load_prompt("grounded_v2").system
         assert f"[{CORS}] CORS > Use CORSMiddleware" in request.prompt
         assert "Question: How do I add CORS?\n" in request.prompt
         assert (request.temperature, request.seed, request.max_tokens) == (0.0, 42, 512)
@@ -123,8 +160,8 @@ class TestLLMGenerator:
         assert result.citations == (CORS,)
         assert result.invalid_citations == ()
         assert not result.refused
-        assert result.prompt_id == "grounded_v1"
-        assert result.prompt_sha256 == load_prompt("grounded_v1").sha256
+        assert result.prompt_id == "grounded_v2"
+        assert result.prompt_sha256 == load_prompt("grounded_v2").sha256
         assert result.completion is not None and result.completion.completion_tokens > 0
 
     def test_refusal_from_the_model(self) -> None:
@@ -162,4 +199,4 @@ def test_make_generator_uses_config() -> None:
     gen = make_generator(config, client)
     assert isinstance(gen, LLMGenerator)
     assert (gen.model, gen.temperature, gen.seed) == ("llama3.1:8b", 0.3, 7)
-    assert gen.prompt.prompt_id == "grounded_v1"
+    assert gen.prompt.prompt_id == "grounded_v2"
