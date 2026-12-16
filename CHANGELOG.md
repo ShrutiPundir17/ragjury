@@ -9,3 +9,4 @@ All notable changes are documented here. The format follows
 ### Added
 
 - Project skeleton: `src/` package layout, CLI entry point, tooling (uv, ruff, mypy, pytest, pre-commit).
+- CI workflow: lint, strict type-check and unit tests with coverage on every push and pull request.
