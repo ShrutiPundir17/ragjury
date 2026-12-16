@@ -1,0 +1,17 @@
+# FastAPI documentation, pinned to the 0.168.1 release.
+# Fetch with: make corpus   (writes data/corpus/fastapi/, which git ignores)
+# The fetch fails if the files' hash differs from corpus_hash, so every run tests the
+# same documents. To move to a newer release, change ref and commit, fetch with
+# --no-verify, and record the new hash it prints.
+name: fastapi
+repo: fastapi/fastapi
+ref: "0.168.1"
+commit: 37949d8ed5ff3be17e3ef776e8dd41f991707001
+docs_dir: docs/en/docs
+include_base: docs/en
+exclude:
+  - release-notes.md   # 750 KB of changelog, not documentation
+  - reference/*        # API stubs that mkdocstrings fills in at build time
+  - _*.md              # internal test pages for the docs translation tooling
+license: MIT
+corpus_hash: 00ed93136b125136d78cfbf1023b998ee0002cef1832de96b48ecbb7486957ea

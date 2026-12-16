@@ -1,0 +1,182 @@
+"""The pipeline under test: ``answer(question) -> Answer``.
+
+`Pipeline` is the one interface RAGJury evaluates. Any RAG system can be evaluated by
+wrapping it in a class with this method; `RAGPipeline` is the built-in one, assembled from
+a `PipelineConfig` by `build_pipeline`: load the corpus, chunk it, index it, then for each
+question retrieve ``top_k`` chunks and generate a grounded, cited answer.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from ragjury.config import PipelineConfig
+from ragjury.exceptions import ConfigError
+from ragjury.pipeline.chunkers import Chunk, make_chunker
+from ragjury.pipeline.embedders import make_embedder
+from ragjury.pipeline.generators import Generator, make_generator
+from ragjury.pipeline.loaders import load_corpus
+from ragjury.pipeline.retrievers import RetrievedChunk, Retriever, make_retriever
+from ragjury.providers.client import LLMClient
+
+DEFAULT_CACHE_DIR = Path(".cache/ragjury")
+"""Embedding cache and vector index location; git-ignored."""
+
+
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """Tokens one answer cost.
+
+    Attributes:
+        prompt_tokens: Input tokens sent to the generator.
+        completion_tokens: Tokens it generated.
+        cached: Whether the generator's reply came from the LLM cache.
+    """
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cached: bool = False
+
+    @property
+    def total_tokens(self) -> int:
+        """Input plus output tokens."""
+        return self.prompt_tokens + self.completion_tokens
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """A pipeline's answer to one question, with what it used and what it cost.
+
+    Attributes:
+        question: The question asked.
+        text: The answer.
+        contexts: Retrieved chunks given to the generator, best first.
+        citations: Ids of context chunks the answer cites.
+        invalid_citations: Cited ids that were not in the context.
+        refused: Whether the answer says "I don't know".
+        usage: Token usage.
+        latency_ms: Wall time of the whole answer.
+        retrieval_ms: Part of it spent retrieving.
+        generation_ms: Part of it spent generating.
+    """
+
+    question: str
+    text: str
+    contexts: tuple[RetrievedChunk, ...]
+    citations: tuple[str, ...] = ()
+    invalid_citations: tuple[str, ...] = ()
+    refused: bool = False
+    usage: Usage = Usage()
+    latency_ms: float = 0.0
+    retrieval_ms: float = 0.0
+    generation_ms: float = 0.0
+
+
+class Pipeline(Protocol):
+    """Anything RAGJury can evaluate."""
+
+    def answer(self, question: str) -> Answer:
+        """Answer one question."""
+        ...
+
+
+class RAGPipeline:
+    """Retrieve ``top_k`` chunks, then generate a grounded answer from them.
+
+    Args:
+        config: Settings; ``top_k`` is read here.
+        retriever: An indexed retriever.
+        generator: Writes the answer.
+    """
+
+    def __init__(self, config: PipelineConfig, retriever: Retriever, generator: Generator) -> None:
+        self.config = config
+        self.retriever = retriever
+        self.generator = generator
+
+    def answer(self, question: str) -> Answer:
+        """Answer ``question``, timing retrieval and generation separately.
+
+        Raises:
+            ValueError: If the question is empty.
+            ProviderError: If the generator's LLM fails after retries.
+        """
+        if not question.strip():
+            msg = "question is empty"
+            raise ValueError(msg)
+        started = time.perf_counter()
+        contexts = self.retriever.retrieve(question, self.config.top_k)
+        retrieved = time.perf_counter()
+        generation = self.generator.generate(question, contexts)
+        finished = time.perf_counter()
+        completion = generation.completion
+        usage = (
+            Usage(completion.prompt_tokens, completion.completion_tokens, completion.cached)
+            if completion is not None
+            else Usage()
+        )
+        return Answer(
+            question=question,
+            text=generation.text,
+            contexts=tuple(contexts),
+            citations=generation.citations,
+            invalid_citations=generation.invalid_citations,
+            refused=generation.refused,
+            usage=usage,
+            latency_ms=(finished - started) * 1000,
+            retrieval_ms=(retrieved - started) * 1000,
+            generation_ms=(finished - retrieved) * 1000,
+        )
+
+
+def build_chunks(config: PipelineConfig, corpus_dir: Path) -> list[Chunk]:
+    """Load the corpus and chunk it as ``config`` says."""
+    return make_chunker(config).chunk_all(load_corpus(corpus_dir))
+
+
+def build_pipeline(
+    config: PipelineConfig,
+    corpus_dir: Path,
+    client: LLMClient,
+    *,
+    cache_dir: Path = DEFAULT_CACHE_DIR,
+    progress: Callable[[str], None] | None = None,
+) -> RAGPipeline:
+    """Assemble and index the built-in pipeline.
+
+    Embeddings are cached in ``cache_dir/embeddings.sqlite`` and the vector index in
+    ``cache_dir/chroma``, so only the first build with a given corpus, chunker and embedder
+    is slow.
+
+    Args:
+        config: Pipeline settings.
+        corpus_dir: Folder of Markdown documents.
+        client: LLM client for the generator.
+        cache_dir: Where embeddings and the vector index are kept.
+        progress: Called with short status messages, e.g. to print them.
+
+    Raises:
+        ConfigError: If the config asks for a component that does not exist yet.
+        CorpusError: If the corpus cannot be loaded.
+    """
+    if config.reranker is not None:
+        msg = "rerankers are not implemented yet; set reranker: null"
+        raise ConfigError(msg)
+    report = progress or (lambda message: None)
+    chunks = build_chunks(config, corpus_dir)
+    documents = len({chunk.doc_id for chunk in chunks})
+    report(f"Indexing {len(chunks)} chunks from {documents} documents ({config.retriever})")
+    embedder = make_embedder(config, cache_path=cache_dir / "embeddings.sqlite")
+    retriever = make_retriever(config, embedder, persist_dir=cache_dir / "chroma")
+    retriever.index(chunks)
+    return RAGPipeline(config, retriever, make_generator(config, client))
+
+
+def cited_contexts(answer: Answer) -> Sequence[RetrievedChunk]:
+    """Return the context chunks the answer cites, in rank order."""
+    cited = set(answer.citations)
+    return [hit for hit in answer.contexts if hit.chunk.chunk_id in cited]

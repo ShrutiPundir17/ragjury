@@ -19,3 +19,6 @@ All notable changes are documented here. The format follows
 - LLM providers (`providers/`): one `LLMClient.complete(prompt, model)` for Ollama, Groq, Gemini and any OpenAI-compatible server, with a SQLite cache for temperature-0 calls, per-provider token-bucket rate limits, and retries with exponential backoff that honour `Retry-After`.
 - Grounded generator (`pipeline/generators.py`) with the versioned `grounded_v1` prompt: answers only from retrieved chunks, cites chunk ids, and replies "I don't know based on the provided documents." when they are not enough. Citations are parsed into valid and made-up ids, and refusals are detected.
 - Ollama requests an 8,192-token context window (`OLLAMA_NUM_CTX`), since Ollama's default silently truncates long RAG prompts.
+- Pipeline interface (`pipeline/base.py`): `answer(question) -> Answer` with contexts, citations, refusal flag, token usage and retrieval/generation latency; `build_pipeline()` assembles and indexes it from a config.
+- `ragjury ask` command: answers a question with sources, made-up citation warnings, timing and tokens. Reads keys from `.env`.
+- Pinned corpus (`configs/corpus/fastapi.yaml`, FastAPI 0.168.1) and `ragjury corpus fetch` / `make corpus`: downloads the release archive, inlines MkDocs code includes, skips changelog and reference stubs, and checks the corpus hash.

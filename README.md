@@ -12,7 +12,8 @@ with an LLM judge that is checked against human labels first. Every run is store
 config, cost and latency, and a CI gate fails a pull request only when quality drops by a
 statistically real amount.
 
-> **Status:** early development (phase 0 of 9). Nothing here is ready to use yet.
+> **Status:** early development. Phase 1 of 9 is done: the baseline RAG pipeline answers
+> questions with citations. Evaluation arrives in the next phases.
 
 ## Principles
 
@@ -21,9 +22,23 @@ statistically real amount.
 - **Trust, then verify.** The judge's agreement with humans (Cohen's kappa) is measured and reported.
 - **Noise-aware.** Bootstrap confidence intervals and paired tests separate real regressions from noise.
 
-## Development
+## Try the baseline pipeline
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.11.
+Requires [uv](https://docs.astral.sh/uv/), Python 3.11 and [Ollama](https://ollama.com).
+
+```bash
+make install                        # dependencies + git hooks
+ollama pull qwen2.5:7b-instruct     # the local answer model (4.7 GB)
+make corpus                         # FastAPI docs at release 0.168.1, hash-checked
+uv run ragjury ask "How do I add CORS?"
+```
+
+The answer cites the chunks it used, for example `[tutorial/cors.md#chunk_2]`, and says
+"I don't know based on the provided documents." when the docs don't cover the question.
+The first run embeds the corpus (about a minute on a laptop); later runs reuse the caches in
+`.cache/ragjury/`. Settings live in [configs/pipelines/baseline.yaml](configs/pipelines/baseline.yaml).
+
+## Development
 
 ```bash
 make install   # dependencies + git hooks
