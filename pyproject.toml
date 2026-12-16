@@ -17,8 +17,11 @@ classifiers = [
 ]
 # Runtime dependencies are added phase by phase, when the code that uses them lands.
 dependencies = [
+    "numpy>=1.26",
     "pydantic>=2.7",
     "pyyaml>=6.0",
+    "sentence-transformers>=3.0",
+    "torch>=2.4",
     "typer>=0.12",
 ]
 
@@ -110,3 +113,14 @@ branch = true
 show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+
+# ---------------------------------------------------------------- uv
+# Linux (CI, Docker) gets CPU-only torch, which skips ~2 GB of CUDA libraries.
+# macOS keeps PyPI's torch, which supports Apple Silicon (mps).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
