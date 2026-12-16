@@ -10,3 +10,4 @@ All notable changes are documented here. The format follows
 
 - Project skeleton: `src/` package layout, CLI entry point, tooling (uv, ruff, mypy, pytest, pre-commit).
 - CI workflow: lint, strict type-check and unit tests with coverage on every push and pull request.
+- `PipelineConfig` (Pydantic, frozen) with `config_hash()`, the SHA-256 of its sorted JSON, plus `load_config()` and `configs/pipelines/baseline.yaml`.
