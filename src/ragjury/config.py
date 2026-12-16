@@ -40,7 +40,7 @@ class PipelineConfig(BaseModel):
         top_k: Number of chunks passed to the generator.
         reranker: Cross-encoder model id or local path, or ``None`` for no reranking.
         generator_model: Model that writes the answer, e.g. an Ollama tag.
-        prompt_id: Id of the versioned answer prompt, e.g. ``grounded_v1``.
+        prompt_id: Id of the versioned answer prompt, e.g. ``grounded_v2``.
         temperature: Sampling temperature of the generator; 0 for reproducible runs.
         seed: Random seed passed to every component that samples.
     """
@@ -56,7 +56,7 @@ class PipelineConfig(BaseModel):
     top_k: int = Field(default=5, ge=1, le=100)
     reranker: str | None = Field(default=None, min_length=1)
     generator_model: str = Field(default="qwen2.5:7b-instruct", min_length=1)
-    prompt_id: str = Field(default="grounded_v1", min_length=1)
+    prompt_id: str = Field(default="grounded_v2", min_length=1)
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     seed: int = 42
 

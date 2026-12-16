@@ -6,6 +6,10 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Correct citations were flagged as made-up when the model copied the folder from `grounded_v1`'s example id (e.g. `[docs/tutorial/body.md#chunk_0]`). New default prompt `grounded_v2` shows no example id, asks for ids copied exactly from each passage's first line, and requires at least one citation unless refusing; `grounded_v1` is unchanged. Citations that add or drop whole leading folders of exactly one context id are now credited to it. The default config hash changes with the new prompt.
+
 ### Added
 
 - Project skeleton: `src/` package layout, CLI entry point, tooling (uv, ruff, mypy, pytest, pre-commit).

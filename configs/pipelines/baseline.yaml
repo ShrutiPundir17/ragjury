@@ -9,6 +9,6 @@ retriever: dense
 top_k: 5
 reranker: null
 generator_model: qwen2.5:7b-instruct
-prompt_id: grounded_v1
+prompt_id: grounded_v2
 temperature: 0
 seed: 42

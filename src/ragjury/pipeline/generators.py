@@ -1,6 +1,6 @@
 """Write an answer from retrieved chunks: grounded, cited, and "I don't know" when unsupported.
 
-Prompts are versioned YAML files in ``ragjury/pipeline/prompts/`` (``grounded_v1.yaml``),
+Prompts are versioned YAML files in ``ragjury/pipeline/prompts/`` (``grounded_v2.yaml``),
 chosen by `PipelineConfig.prompt_id`. Each has a ``system`` and a ``user`` template with
 ``$context`` and ``$question`` placeholders. A released prompt is never edited in place;
 a new version gets a new id, and every `Generation` records the prompt's SHA-256.
@@ -115,20 +115,38 @@ def format_context(contexts: Sequence[RetrievedChunk]) -> str:
     return "\n\n".join(blocks)
 
 
+def _resolve(chunk_id: str, allowed: Sequence[str]) -> str | None:
+    """Map a cited id onto the one context id it names, or return ``None``.
+
+    An exact match wins. Otherwise a citation that differs from exactly one context id only
+    by whole leading folders counts as that id: ``docs/tutorial/body.md#chunk_0`` or
+    ``body.md#chunk_0`` both name ``tutorial/body.md#chunk_0``. Ambiguous matches resolve
+    to nothing, so a vague citation is never credited to a guessed chunk.
+    """
+    if chunk_id in allowed:
+        return chunk_id
+    matches = {
+        candidate
+        for candidate in allowed
+        if chunk_id.endswith("/" + candidate) or candidate.endswith("/" + chunk_id)
+    }
+    return matches.pop() if len(matches) == 1 else None
+
+
 def parse_citations(text: str, allowed: Sequence[str]) -> tuple[list[str], list[str]]:
     """Find the chunk ids cited in square brackets.
 
-    Brackets may hold several ids separated by commas or semicolons.
+    Brackets may hold several ids separated by commas or semicolons. A citation that adds or
+    drops leading folders of exactly one context id is credited to that id (see `_resolve`).
 
     Args:
         text: The model's answer.
         allowed: Ids that were in the context.
 
     Returns:
-        ``(valid, invalid)``: cited ids that were in the context, and ids that were not,
-        each in order of first citation without repeats.
+        ``(valid, invalid)``: context ids the answer cites, and cited ids that name no
+        context chunk, each in order of first citation without repeats.
     """
-    allowed_set = set(allowed)
     valid: list[str] = []
     invalid: list[str] = []
     for group in _BRACKETS.findall(text):
@@ -136,9 +154,11 @@ def parse_citations(text: str, allowed: Sequence[str]) -> tuple[list[str], list[
             chunk_id = candidate.strip()
             if not _CHUNK_ID.fullmatch(chunk_id):
                 continue
-            target = valid if chunk_id in allowed_set else invalid
-            if chunk_id not in target:
-                target.append(chunk_id)
+            resolved = _resolve(chunk_id, allowed)
+            if resolved is not None and resolved not in valid:
+                valid.append(resolved)
+            elif resolved is None and chunk_id not in invalid:
+                invalid.append(chunk_id)
     return valid, invalid
 
 
@@ -199,7 +219,7 @@ class LLMGenerator:
         client: LLMClient,
         model: str,
         *,
-        prompt_id: str = "grounded_v1",
+        prompt_id: str = "grounded_v2",
         temperature: float = 0.0,
         seed: int | None = None,
         max_tokens: int | None = 512,
