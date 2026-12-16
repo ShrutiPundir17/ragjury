@@ -1,0 +1,227 @@
+"""Tests for ragjury.pipeline.embedders. No real model is loaded here."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from ragjury.config import PipelineConfig
+from ragjury.exceptions import ProviderError
+from ragjury.pipeline.embedders import (
+    CachedEmbedder,
+    EmbeddingCache,
+    SentenceTransformerEmbedder,
+    default_prefixes,
+    make_embedder,
+)
+from tests.fakes import FAKE_DIMENSION, FakeEncoder, fake_vector
+
+BGE_QUERY = "Represent this sentence for searching relevant passages: "
+
+
+@pytest.fixture
+def cache(tmp_path: Path) -> Iterator[EmbeddingCache]:
+    store = EmbeddingCache(tmp_path / "cache" / "embeddings.sqlite")
+    yield store
+    store.close()
+
+
+class FakeModel:
+    """Stands in for sentence_transformers.SentenceTransformer."""
+
+    def __init__(self) -> None:
+        self.kwargs: dict[str, Any] = {}
+        self.texts: list[str] = []
+
+    def encode(self, texts: Sequence[str], **kwargs: Any) -> Any:
+        self.texts, self.kwargs = list(texts), kwargs
+        return np.concatenate([fake_vector(text) for text in texts]).astype(np.float64)
+
+
+def with_fake_model(embedder: SentenceTransformerEmbedder) -> FakeModel:
+    model = FakeModel()
+    embedder._model = model  # type: ignore[assignment]
+    return model
+
+
+class TestDefaultPrefixes:
+    @pytest.mark.parametrize(
+        ("model", "expected"),
+        [
+            ("BAAI/bge-small-en-v1.5", (BGE_QUERY, "")),
+            ("baai/BGE-base-en-v1.5", (BGE_QUERY, "")),
+            ("intfloat/e5-small-v2", ("query: ", "passage: ")),
+            ("nomic-ai/nomic-embed-text-v1.5", ("search_query: ", "search_document: ")),
+            ("sentence-transformers/all-MiniLM-L6-v2", ("", "")),
+            ("./models/my-finetuned", ("", "")),
+        ],
+    )
+    def test_known_models(self, model: str, expected: tuple[str, str]) -> None:
+        assert default_prefixes(model) == expected
+
+
+class TestSentenceTransformerEmbedder:
+    def test_applies_prefixes_and_encodes_in_batches(self) -> None:
+        embedder = SentenceTransformerEmbedder("BAAI/bge-small-en-v1.5", batch_size=4)
+        model = with_fake_model(embedder)
+        embedder.embed_queries(["how to add cors?"])
+        assert model.texts == [BGE_QUERY + "how to add cors?"]
+        assert model.kwargs["batch_size"] == 4
+        assert model.kwargs["normalize_embeddings"] is True
+        embedder.embed_documents(["chunk text"])
+        assert model.texts == ["chunk text"]
+
+    def test_returns_float32_rows_in_order(self) -> None:
+        embedder = SentenceTransformerEmbedder("m", query_prefix="", document_prefix="")
+        with_fake_model(embedder)
+        vectors = embedder.embed_documents(["a", "b", "c"])
+        assert vectors.dtype == np.float32
+        assert vectors.shape == (3, FAKE_DIMENSION)
+        np.testing.assert_allclose(vectors[1], fake_vector("b")[0], rtol=1e-6)
+
+    def test_explicit_prefixes_override_defaults(self) -> None:
+        embedder = SentenceTransformerEmbedder(
+            "BAAI/bge-small-en-v1.5", query_prefix="", document_prefix="doc: "
+        )
+        model = with_fake_model(embedder)
+        embedder.embed_queries(["q"])
+        assert model.texts == ["q"]
+        embedder.embed_documents(["d"])
+        assert model.texts == ["doc: d"]
+
+    def test_empty_input_loads_nothing(self) -> None:
+        embedder = SentenceTransformerEmbedder("never/loaded")
+        assert embedder.embed_documents([]).shape[0] == 0
+        assert embedder._model is None
+
+    def test_load_failure_is_a_provider_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import sentence_transformers
+
+        def refuse(*args: Any, **kwargs: Any) -> None:
+            raise OSError("no such model")
+
+        monkeypatch.setattr(sentence_transformers, "SentenceTransformer", refuse)
+        with pytest.raises(ProviderError, match="cannot load embedding model missing/model"):
+            SentenceTransformerEmbedder("missing/model").embed_documents(["x"])
+
+    def test_encode_failure_is_a_provider_error(self) -> None:
+        embedder = SentenceTransformerEmbedder("m")
+        model = with_fake_model(embedder)
+
+        def broken(texts: Sequence[str], **kwargs: Any) -> Any:
+            raise RuntimeError("out of memory")
+
+        model.encode = broken  # type: ignore[method-assign]
+        with pytest.raises(ProviderError, match="failed to encode"):
+            embedder.embed_documents(["x"])
+
+    def test_rejects_bad_batch_size(self) -> None:
+        with pytest.raises(ValueError, match="batch_size"):
+            SentenceTransformerEmbedder("m", batch_size=0)
+
+
+class TestEmbeddingCache:
+    def test_round_trip(self, cache: EmbeddingCache) -> None:
+        vectors = np.concatenate([fake_vector("a"), fake_vector("b")])
+        cache.put_many("m", ["ha", "hb"], vectors)
+        found = cache.get_many("m", ["ha", "hb", "missing"])
+        assert set(found) == {"ha", "hb"}
+        np.testing.assert_array_equal(found["hb"], fake_vector("b"))
+
+    def test_keyed_by_model(self, cache: EmbeddingCache) -> None:
+        cache.put_many("model-a", ["h"], fake_vector("x"))
+        assert cache.get_many("model-b", ["h"]) == {}
+        assert (cache.count("model-a"), cache.count("model-b"), cache.count()) == (1, 0, 1)
+
+    def test_persists_across_connections(self, tmp_path: Path) -> None:
+        path = tmp_path / "e.sqlite"
+        first = EmbeddingCache(path)
+        first.put_many("m", ["h"], fake_vector("x"))
+        first.close()
+        second = EmbeddingCache(path)
+        assert set(second.get_many("m", ["h"])) == {"h"}
+        second.close()
+
+    def test_many_keys_in_one_lookup(self, cache: EmbeddingCache) -> None:
+        hashes = [f"h{i}" for i in range(1200)]
+        cache.put_many("m", hashes, np.ones((1200, 4), dtype=np.float32))
+        assert len(cache.get_many("m", hashes)) == 1200
+
+    def test_length_mismatch(self, cache: EmbeddingCache) -> None:
+        with pytest.raises(ValueError, match="2 hashes but 1 vectors"):
+            cache.put_many("m", ["a", "b"], fake_vector("x"))
+
+    def test_text_hash_is_sha256(self) -> None:
+        assert EmbeddingCache.text_hash("") == (
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
+
+
+class TestCachedEmbedder:
+    def test_second_call_hits_the_cache(self, cache: EmbeddingCache) -> None:
+        encoder = FakeEncoder()
+        cached = CachedEmbedder(encoder, cache)
+        first = cached.embed_documents(["a", "b"])
+        second = cached.embed_documents(["a", "b"])
+        np.testing.assert_array_equal(first, second)
+        assert encoder.encoded == ["d: a", "d: b"]
+        assert (cached.hits, cached.misses) == (2, 2)
+
+    def test_only_misses_reach_the_model_in_order(self, cache: EmbeddingCache) -> None:
+        encoder = FakeEncoder()
+        cached = CachedEmbedder(encoder, cache)
+        cached.embed_documents(["b"])
+        vectors = cached.embed_documents(["a", "b", "c", "a"])
+        assert encoder.calls == [["d: b"], ["d: a", "d: c"]]
+        expected = np.concatenate([fake_vector(f"d: {t}") for t in ["a", "b", "c", "a"]])
+        np.testing.assert_array_equal(vectors, expected)
+
+    def test_matches_the_uncached_embedder(self, cache: EmbeddingCache) -> None:
+        texts = ["x", "y", "z"]
+        cached = CachedEmbedder(FakeEncoder(), cache)
+        np.testing.assert_array_equal(
+            cached.embed_queries(texts), FakeEncoder().embed_queries(texts)
+        )
+
+    def test_queries_and_documents_are_cached_separately(self, cache: EmbeddingCache) -> None:
+        encoder = FakeEncoder()
+        cached = CachedEmbedder(encoder, cache)
+        cached.embed_queries(["same"])
+        cached.embed_documents(["same"])
+        assert encoder.encoded == ["q: same", "d: same"]
+
+    def test_cache_is_shared_on_disk(self, tmp_path: Path) -> None:
+        path = tmp_path / "e.sqlite"
+        CachedEmbedder(FakeEncoder(), EmbeddingCache(path)).embed_documents(["a"])
+        later = FakeEncoder()
+        CachedEmbedder(later, EmbeddingCache(path)).embed_documents(["a"])
+        assert later.calls == []
+
+    def test_different_model_does_not_reuse_vectors(self, cache: EmbeddingCache) -> None:
+        CachedEmbedder(FakeEncoder("model-a"), cache).embed_documents(["a"])
+        other = FakeEncoder("model-b")
+        CachedEmbedder(other, cache).embed_documents(["a"])
+        assert other.encoded == ["d: a"]
+
+    def test_empty_input(self, cache: EmbeddingCache) -> None:
+        encoder = FakeEncoder()
+        assert CachedEmbedder(encoder, cache).embed_documents([]).shape[0] == 0
+        assert encoder.calls == []
+
+
+class TestMakeEmbedder:
+    def test_without_cache(self) -> None:
+        embedder = make_embedder(PipelineConfig(), batch_size=8)
+        assert isinstance(embedder, SentenceTransformerEmbedder)
+        assert embedder.model_name == "BAAI/bge-small-en-v1.5"
+        assert embedder.batch_size == 8
+
+    def test_with_cache(self, tmp_path: Path) -> None:
+        embedder = make_embedder(PipelineConfig(), cache_path=tmp_path / "e.sqlite")
+        assert isinstance(embedder, CachedEmbedder)
+        assert embedder.model_name == "BAAI/bge-small-en-v1.5"
+        embedder.cache.close()
