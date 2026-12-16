@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install format lint type test test-integration cov check clean
+.PHONY: help install corpus format lint type test test-integration cov check clean
 
 help:  ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -7,6 +7,9 @@ help:  ## Show this help
 install:  ## Install dependencies and the git hooks
 	uv sync
 	uv run pre-commit install
+
+corpus:  ## Download the pinned FastAPI docs into data/corpus/fastapi
+	uv run ragjury corpus fetch configs/corpus/fastapi.yaml
 
 format:  ## Format code and fix lint issues
 	uv run ruff format .

@@ -89,6 +89,10 @@ class Chunker(Protocol):
         """Return the document's chunks in order."""
         ...
 
+    def chunk_all(self, documents: Iterable[Document]) -> list[Chunk]:
+        """Chunk every document, keeping document order."""
+        ...
+
 
 class _TokenIndex:
     """Token positions of one text, for fast counting over character ranges."""
