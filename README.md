@@ -1,5 +1,9 @@
 # RAGJury
 
+[![CI](https://github.com/ShrutiPundir17/ragjury/actions/workflows/ci.yml/badge.svg)](https://github.com/ShrutiPundir17/ragjury/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
+
 **Know whether a change to your RAG system made it better or worse, and block the merge if it got worse.**
 
 RAGJury evaluates any RAG pipeline against a human-reviewed golden set. It scores retrieval
