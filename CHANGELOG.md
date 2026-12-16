@@ -16,3 +16,4 @@ All notable changes are documented here. The format follows
 - Embedders (`pipeline/embedders.py`): sentence-transformers wrapper with batch encoding, model-specific query/document prefixes, and an on-disk SQLite embedding cache keyed by (model, text hash).
 - Dependencies: `sentence-transformers`, `numpy`, `torch` (CPU-only build on Linux, so CI skips the CUDA libraries).
 - Retrievers (`pipeline/retrievers.py`): Chroma dense (cosine, persistent index reused when unchanged), BM25 (Lucene IDF), and hybrid with reciprocal rank fusion, behind one `Retriever` interface and chosen by `PipelineConfig.retriever`.
+- LLM providers (`providers/`): one `LLMClient.complete(prompt, model)` for Ollama, Groq, Gemini and any OpenAI-compatible server, with a SQLite cache for temperature-0 calls, per-provider token-bucket rate limits, and retries with exponential backoff that honour `Retry-After`.
