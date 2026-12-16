@@ -93,7 +93,7 @@ class TestOllama:
                 {"role": "user", "content": "What is CORS?"},
             ],
             "stream": False,
-            "options": {"temperature": 0.0, "seed": 42, "num_predict": 64},
+            "options": {"temperature": 0.0, "num_ctx": 8192, "seed": 42, "num_predict": 64},
             "format": "json",
         }
 
@@ -101,12 +101,21 @@ class TestOllama:
         recorder = Recorder(ok(OLLAMA_REPLY))
         make("ollama", recorder).complete(CompletionRequest(prompt="hi", model="m"))
         assert recorder.body["messages"] == [{"role": "user", "content": "hi"}]
-        assert recorder.body["options"] == {"temperature": 0.0}
+        assert recorder.body["options"] == {"temperature": 0.0, "num_ctx": 8192}
         assert "format" not in recorder.body
 
     def test_missing_content(self) -> None:
         with pytest.raises(ProviderError, match="no message content"):
             make("ollama", Recorder(ok({"done": True}))).complete(FULL)
+
+    def test_custom_context_window(self) -> None:
+        recorder = Recorder(ok(OLLAMA_REPLY))
+        OllamaProvider(num_ctx=16384, transport=recorder.transport).complete(FULL)
+        assert recorder.body["options"]["num_ctx"] == 16384
+
+    def test_rejects_bad_context_window(self) -> None:
+        with pytest.raises(ValueError, match="num_ctx"):
+            OllamaProvider(num_ctx=0)
 
 
 class TestOpenAICompatible:

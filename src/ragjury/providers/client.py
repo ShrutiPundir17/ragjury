@@ -28,7 +28,7 @@ from ragjury.exceptions import ConfigError, ProviderError
 from ragjury.providers.base import Completion, CompletionRequest, Provider
 from ragjury.providers.cache import LLMCache
 from ragjury.providers.gemini import GeminiProvider
-from ragjury.providers.ollama import DEFAULT_HOST, OllamaProvider
+from ragjury.providers.ollama import DEFAULT_HOST, DEFAULT_NUM_CTX, OllamaProvider
 from ragjury.providers.openai_compat import GROQ_BASE_URL, OpenAICompatibleProvider
 from ragjury.providers.ratelimit import RateLimiter
 from ragjury.providers.retry import RetryPolicy, call_with_retries
@@ -76,15 +76,20 @@ def _require(env: Mapping[str, str], key: str, provider: str, where: str) -> str
 def provider_from_env(name: str, env: Mapping[str, str]) -> Provider:
     """Create a provider configured from environment variables.
 
-    ``OLLAMA_HOST``; ``GROQ_API_KEY``; ``GEMINI_API_KEY``; ``OPENAI_BASE_URL`` and
-    optional ``OPENAI_API_KEY`` for any OpenAI-compatible server.
+    Reads ``OLLAMA_HOST`` and ``OLLAMA_NUM_CTX``; ``GROQ_API_KEY``; ``GEMINI_API_KEY``; and
+    ``OPENAI_BASE_URL`` with optional ``OPENAI_API_KEY`` for any OpenAI-compatible server.
 
     Raises:
         ProviderError: If a needed variable is missing.
         ConfigError: If ``name`` is not a known provider.
     """
     if name == "ollama":
-        return OllamaProvider(env.get("OLLAMA_HOST", "").strip() or DEFAULT_HOST)
+        host = env.get("OLLAMA_HOST", "").strip() or DEFAULT_HOST
+        num_ctx = env.get("OLLAMA_NUM_CTX", "").strip()
+        if num_ctx and not num_ctx.isdigit():
+            msg = f"OLLAMA_NUM_CTX must be a whole number, got {num_ctx!r}"
+            raise ConfigError(msg)
+        return OllamaProvider(host, num_ctx=int(num_ctx) if num_ctx else DEFAULT_NUM_CTX)
     if name == "groq":
         key = _require(env, "GROQ_API_KEY", "groq", "https://console.groq.com/keys")
         return OpenAICompatibleProvider("groq", GROQ_BASE_URL, key)

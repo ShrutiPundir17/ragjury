@@ -11,6 +11,9 @@ from ragjury.exceptions import ProviderError
 from ragjury.providers.base import Completion, CompletionRequest, post_json
 
 DEFAULT_HOST = "http://localhost:11434"
+DEFAULT_NUM_CTX = 8192
+"""Context window requested from Ollama. Its own default (2,048-4,096 tokens) silently
+truncates long RAG prompts, e.g. five 512-token chunks plus instructions."""
 
 
 class OllamaProvider:
@@ -18,6 +21,7 @@ class OllamaProvider:
 
     Args:
         host: Server URL, e.g. ``http://localhost:11434``.
+        num_ctx: Context window in tokens; prompts longer than this are truncated by Ollama.
         timeout: Seconds to wait; generous, because the first call loads the model.
         transport: Optional httpx transport, used by tests.
     """
@@ -28,10 +32,15 @@ class OllamaProvider:
         self,
         host: str = DEFAULT_HOST,
         *,
+        num_ctx: int = DEFAULT_NUM_CTX,
         timeout: float = 300.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        if num_ctx < 1:
+            msg = f"num_ctx must be positive, got {num_ctx}"
+            raise ValueError(msg)
         self.host = host.rstrip("/")
+        self.num_ctx = num_ctx
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     def complete(self, request: CompletionRequest) -> Completion:
@@ -40,7 +49,7 @@ class OllamaProvider:
         if request.system:
             messages.append({"role": "system", "content": request.system})
         messages.append({"role": "user", "content": request.prompt})
-        options: dict[str, Any] = {"temperature": request.temperature}
+        options: dict[str, Any] = {"temperature": request.temperature, "num_ctx": self.num_ctx}
         if request.seed is not None:
             options["seed"] = request.seed
         if request.max_tokens is not None:
