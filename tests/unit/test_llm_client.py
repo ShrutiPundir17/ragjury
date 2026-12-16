@@ -76,6 +76,13 @@ class TestProviderFromEnv:
         assert provider.host == "http://localhost:11434"
         assert provider_from_env("ollama", {"OLLAMA_HOST": "http://gpu:1"}).host == "http://gpu:1"  # type: ignore[attr-defined]
 
+    def test_ollama_context_window_from_env(self) -> None:
+        provider = provider_from_env("ollama", {"OLLAMA_NUM_CTX": "16384"})
+        assert isinstance(provider, OllamaProvider)
+        assert provider.num_ctx == 16384
+        with pytest.raises(ConfigError, match="OLLAMA_NUM_CTX"):
+            provider_from_env("ollama", {"OLLAMA_NUM_CTX": "big"})
+
     def test_keyed_providers(self) -> None:
         groq = provider_from_env("groq", {"GROQ_API_KEY": "k"})
         assert isinstance(groq, OpenAICompatibleProvider)

@@ -17,3 +17,5 @@ All notable changes are documented here. The format follows
 - Dependencies: `sentence-transformers`, `numpy`, `torch` (CPU-only build on Linux, so CI skips the CUDA libraries).
 - Retrievers (`pipeline/retrievers.py`): Chroma dense (cosine, persistent index reused when unchanged), BM25 (Lucene IDF), and hybrid with reciprocal rank fusion, behind one `Retriever` interface and chosen by `PipelineConfig.retriever`.
 - LLM providers (`providers/`): one `LLMClient.complete(prompt, model)` for Ollama, Groq, Gemini and any OpenAI-compatible server, with a SQLite cache for temperature-0 calls, per-provider token-bucket rate limits, and retries with exponential backoff that honour `Retry-After`.
+- Grounded generator (`pipeline/generators.py`) with the versioned `grounded_v1` prompt: answers only from retrieved chunks, cites chunk ids, and replies "I don't know based on the provided documents." when they are not enough. Citations are parsed into valid and made-up ids, and refusals are detected.
+- Ollama requests an 8,192-token context window (`OLLAMA_NUM_CTX`), since Ollama's default silently truncates long RAG prompts.
