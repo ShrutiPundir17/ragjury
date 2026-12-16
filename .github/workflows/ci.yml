@@ -12,29 +12,110 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  UV_LOCKED: "1"  # every uv command must match uv.lock exactly
+
 jobs:
-  check:
-    name: Lint, type-check, test
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install linters only
+        run: uv sync --only-dev
+      - name: Check formatting
+        run: uv run --no-sync ruff format --check .
+      - name: Lint
+        run: uv run --no-sync ruff check --output-format=github .
+
+  type-check:
+    name: Type-check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
-
       - name: Install dependencies
-        run: uv sync --locked
+        run: uv sync
+      - name: Type-check (mypy --strict)
+        run: uv run --no-sync mypy
 
-      - name: Check formatting
-        run: uv run ruff format --check .
-
-      - name: Lint
-        run: uv run ruff check --output-format=github .
-
-      - name: Type-check (strict)
-        run: uv run mypy
-
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - name: Install dependencies
+        run: uv sync
       - name: Unit tests with coverage
-        run: uv run pytest --cov --cov-report=term-missing
+        run: uv run --no-sync pytest --cov --cov-report=term-missing
+
+  package:
+    name: Package build and install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Check package metadata renders on PyPI
+        run: uvx twine@7.0.0 check --strict dist/*
+      - name: Install the wheel in a clean environment
+        run: |
+          uv venv --python 3.11 /tmp/clean
+          uv pip install --python /tmp/clean --torch-backend cpu dist/*.whl
+      - name: Smoke-test the installed package
+        working-directory: /tmp  # outside the repo, so only the installed copy can be imported
+        run: |
+          /tmp/clean/bin/ragjury --version
+          /tmp/clean/bin/ragjury ask --help > /dev/null
+          /tmp/clean/bin/python -c "
+          from ragjury.pipeline.generators import available_prompts, load_prompt
+          assert {'grounded_v1', 'grounded_v2'} <= set(available_prompts()), available_prompts()
+          load_prompt('grounded_v2')
+          import ragjury, pathlib
+          assert (pathlib.Path(ragjury.__file__).parent / 'py.typed').exists()
+          print('package data OK')
+          "
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [lint, type-check, test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || { echo "::error::a required job did not succeed"; exit 1; }
+          done
