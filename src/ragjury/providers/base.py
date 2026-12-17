@@ -111,6 +111,10 @@ class TransientProviderError(ProviderError):
 
 RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 
+PERMANENT_ERRORS = ("token repeat limit reached",)
+"""Error texts that a retry cannot fix, even with a retryable status. Ollama reports a model
+stuck repeating itself as HTTP 500, but at temperature 0 the retry repeats it exactly."""
+
 
 def post_json(
     client: httpx.Client,
@@ -137,7 +141,8 @@ def post_json(
     if response.status_code >= 400:
         detail = response.text[:500]
         msg = f"{provider}: HTTP {response.status_code}: {detail}"
-        if response.status_code in RETRYABLE_STATUS:
+        permanent = any(marker in detail for marker in PERMANENT_ERRORS)
+        if response.status_code in RETRYABLE_STATUS and not permanent:
             raise TransientProviderError(msg, _retry_after(response))
         raise ProviderError(msg)
     try:

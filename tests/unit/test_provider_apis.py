@@ -205,6 +205,12 @@ class TestCommonBehaviour:
             make(kind, Recorder(httpx.Response(status, text="nope"))).complete(FULL)
         assert not isinstance(info.value, TransientProviderError)
 
+    def test_a_model_loop_is_not_retried(self, kind: str) -> None:
+        text = '{"error":"prediction aborted, token repeat limit reached"}'
+        with pytest.raises(ProviderError, match="token repeat limit") as info:
+            make(kind, Recorder(httpx.Response(500, text=text))).complete(FULL)
+        assert not isinstance(info.value, TransientProviderError)
+
     def test_retry_after_header(self, kind: str) -> None:
         response = httpx.Response(429, headers={"retry-after": "7"}, text="slow down")
         with pytest.raises(TransientProviderError) as info:

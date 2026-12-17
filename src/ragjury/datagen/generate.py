@@ -100,6 +100,7 @@ class DatagenConfig(BaseModel):
         overlap: Reference chunk overlap in tokens.
         min_words: Chunks with fewer prose words (outside code blocks) are not used.
         attempts_per_candidate: Drafts tried per wanted candidate before giving up on a type.
+        max_tokens: Cap on each reply's length, so a model that loops stops early.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -107,12 +108,13 @@ class DatagenConfig(BaseModel):
     model: str = Field(default="qwen2.5:7b-instruct", min_length=1)
     counts: dict[QuestionType, int] = Field(default_factory=lambda: dict(DEFAULT_COUNTS))
     seed: int = 42
-    prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    prompt_version: str = Field(default="v2", pattern=r"^v\d+$")
     embedder: str = "BAAI/bge-small-en-v1.5"
     chunk_size: int = Field(default=512, gt=0)
     overlap: int = Field(default=64, ge=0)
     min_words: int = Field(default=60, ge=0)
     attempts_per_candidate: float = Field(default=3.0, ge=1.0)
+    max_tokens: int = Field(default=600, gt=0)
 
     @field_validator("counts")
     @classmethod
@@ -519,6 +521,7 @@ class QuestionGenerator:
             self.config.model,
             system=prompt.system,
             seed=self.config.seed,
+            max_tokens=self.config.max_tokens,
             json_mode=True,
         )
         report.calls += 1
