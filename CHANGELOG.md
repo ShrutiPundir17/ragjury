@@ -15,6 +15,8 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Golden-set question generator (`datagen/generate.py`, `ragjury golden generate`): drafts about 250 candidates in the plan's proportions (factual 88, multi-hop 59, comparison 35, procedural 44, numeric 24) with one versioned prompt per type. Source chunks come from the reference chunker (fixed, 512 tokens capped at the embedder's window, 64 overlap), rotate across documents in a seeded order, and pair related chunks from other documents (multi-hop, 2-3 chunks) or other sections (comparison) by embedding similarity. Every evidence quote must be found in the documents, tolerating whitespace and Markdown marks; its exact position becomes a gold span. Drafts are rejected with a reason when the reply is invalid, the quote is missing, the question refers to "the passage", a multi-passage question quotes only one passage, a numeric answer has no number, or the question duplicates an earlier one; reviewers see flags for copied wording and dropped quotes.
+- Golden-set schema (`datagen/schema.py`): `GoldenQuestion` with gold doc ids, reference chunk ids and exact text spans, seven question types, and JSONL read/write with line-numbered errors.
 - Community files: a Contributor Covenant 2.1 code of conduct, bug and feature issue forms, and a note in `SECURITY.md` on dependency advisories that do not affect RAGJury.
 - Project skeleton: `src/` package layout, CLI entry point, tooling (uv, ruff, mypy, pytest, pre-commit).
 - CI workflow: lint, strict type-check and unit tests with coverage on every push and pull request.

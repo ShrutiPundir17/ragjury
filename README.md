@@ -38,6 +38,21 @@ The answer cites the chunks it used, for example `[tutorial/cors.md#chunk_2]`, a
 The first run embeds the corpus (about a minute on a laptop); later runs reuse the caches in
 `.cache/ragjury/`. Settings live in [configs/pipelines/baseline.yaml](configs/pipelines/baseline.yaml).
 
+## Draft golden-set questions
+
+```bash
+uv run ragjury golden generate      # about 250 candidates, written to data/golden/
+```
+
+An LLM drafts factual, multi-hop, comparison, procedural and numeric questions from chunks
+sampled across the corpus, one prompt per type
+([src/ragjury/datagen/prompts/](src/ragjury/datagen/prompts/)). Each draft quotes its
+evidence, and every quote must be found in the documents: its exact position is stored as a
+gold span. Drafts that break a rule go to `candidates_rejected.jsonl` with the reason.
+Candidates are reviewed by hand before they enter the golden set. Settings live in
+[configs/datagen/default.yaml](configs/datagen/default.yaml); calls are cached, so an
+interrupted run continues where it stopped.
+
 ## Development
 
 ```bash

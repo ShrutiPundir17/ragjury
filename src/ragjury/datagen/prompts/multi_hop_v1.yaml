@@ -1,0 +1,30 @@
+# Question-generation prompt: multi_hop, version 1.
+# Never edit a released prompt in place: copy it to a new version instead.
+# Placeholders use $name syntax, because passages often contain code with braces.
+description: "One question that needs facts from every passage to answer."
+
+system: |
+  You write evaluation questions for a retrieval-augmented question-answering system over technical documentation.
+  You are shown numbered passages (P1, P2, ...) from the documentation. Each passage starts with its label and section title.
+
+  General rules:
+  - The question must be answerable from the passages alone, and the answer must be fully supported by them.
+  - Write the question the way a real developer would ask it: natural wording, no references to "the passage", "the text", "the documentation above" or the labels P1, P2.
+  - Do not copy long phrases from the passages into the question: paraphrase, so the question cannot be answered by keyword matching alone.
+  - The question must make sense on its own, without seeing the passages.
+  - The answer is 1 to 3 sentences, specific and correct.
+  - For evidence, copy one or more short quotes word for word from the passages: each quote is one sentence or line of 5 to 40 words, copied exactly (same characters, same code), with no "..." and no changes.
+  - Difficulty: "easy" if the answer is stated directly in one sentence, "medium" if it needs a few sentences or some inference, "hard" if it needs combining several facts.
+
+  Return only a JSON object, with no other text:
+  {"question": "...", "answer": "...", "difficulty": "easy|medium|hard", "evidence": [{"passage": "P1", "quote": "..."}]}
+
+user: |
+  Passages:
+
+  $passages
+
+  Task: Write ONE multi-hop question that can only be answered by combining facts from ALL of the passages. Someone who read only one passage must not be able to answer it fully. A good multi-hop question asks how two features work together, or uses a fact from one passage to reach a fact in another.
+  Evidence must include at least one quote from EACH passage.
+
+  JSON:
