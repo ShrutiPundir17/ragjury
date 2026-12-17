@@ -19,6 +19,7 @@ from ragjury import cli
 from ragjury.datagen import generate as gen
 from ragjury.datagen.generate import (
     DEFAULT_COUNTS,
+    MAX_FAILURES_IN_A_ROW,
     ChunkSampler,
     DatagenConfig,
     QuestionGenerator,
@@ -561,10 +562,29 @@ class TestGenerator:
             QuestionGenerator(llm, config, items, TopicEmbedder(items)).generate()
         assert fake.requests == []
 
-    def test_provider_errors_propagate(self) -> None:
-        generator, _ = self.generator([ProviderError("ollama down")])
-        with pytest.raises(ProviderError, match="ollama down"):
+    def test_a_failing_draft_is_rejected_and_the_run_goes_on(self) -> None:
+        looping = ProviderError("ollama: HTTP 500: token repeat limit reached")
+        generator, fake = self.generator([looping, quoting()])
+        report = generator.generate()
+        assert len(report.candidates) == 1
+        assert [r.reason for r in report.rejections] == ["provider_error"]
+        assert "token repeat limit" in report.rejections[0].detail
+        assert len(fake.requests) == 2
+
+    def test_failures_in_a_row_stop_the_run(self) -> None:
+        down = ProviderError("ollama: connection refused")
+        generator, fake = self.generator([down] * MAX_FAILURES_IN_A_ROW, factual=5)
+        with pytest.raises(ProviderError, match="connection refused"):
             generator.generate()
+        assert len(fake.requests) == MAX_FAILURES_IN_A_ROW
+
+    def test_a_success_resets_the_failure_count(self) -> None:
+        down = ProviderError("blip")
+        script: list[str | Exception] = [down, down, quoting(), down, down, quoting("Why?")]
+        generator, _ = self.generator(script, factual=2)
+        report = generator.generate()
+        assert len(report.candidates) == 2
+        assert [r.reason for r in report.rejections] == ["provider_error"] * 4
 
 
 def test_rejections_file_and_summary(tmp_path: Path) -> None:

@@ -43,7 +43,7 @@ from ragjury.datagen.schema import (
     GoldSpan,
     QuestionType,
 )
-from ragjury.exceptions import ConfigError
+from ragjury.exceptions import ConfigError, ProviderError
 
 if TYPE_CHECKING:
     from ragjury.pipeline.chunkers import Chunk
@@ -72,6 +72,8 @@ _COPIED_WORDS = 6
 _NEAR_DUPLICATE = 0.95
 _GROUP_SIZES: dict[QuestionType, int] = {"multi_hop": 2, "comparison": 2}
 _THREE_HOP_EVERY = 3
+MAX_FAILURES_IN_A_ROW = 3
+"""Drafts in a row that may fail at the provider before the run stops: the LLM is down."""
 """Every third multi-hop draft uses three chunks instead of two."""
 
 _WORD = re.compile(r"[A-Za-z]{2,}")
@@ -459,11 +461,15 @@ class QuestionGenerator:
 
         Raises:
             ConfigError: If a prompt is missing.
-            ProviderError: If the LLM fails after retries. Finished calls stay cached,
-                so a rerun continues cheaply.
+            ProviderError: If `MAX_FAILURES_IN_A_ROW` drafts in a row fail at the LLM
+                after retries, which means the LLM is down. A single failing draft, e.g.
+                one where the model loops until the provider aborts it, is recorded as a
+                ``provider_error`` rejection instead. Finished calls stay cached, so a
+                rerun continues cheaply.
         """
         report = GenerationReport()
         seen: list[set[str]] = []
+        failures_in_a_row = 0
         prompts = {
             question_type: load_generation_prompt(question_type, self.config.prompt_version)
             for question_type in self.config.counts
@@ -477,7 +483,15 @@ class QuestionGenerator:
                 sources = self.sampler.next(question_type)
                 if sources is None:
                     break
-                result = self._draft(question_type, prompt, sources, report)
+                try:
+                    result = self._draft(question_type, prompt, sources, report)
+                except ProviderError as exc:
+                    failures_in_a_row += 1
+                    if failures_in_a_row >= MAX_FAILURES_IN_A_ROW:
+                        raise
+                    result = _reject(question_type, "provider_error", str(exc), sources, "")
+                else:
+                    failures_in_a_row = 0
                 if isinstance(result, Rejection):
                     report.rejections.append(result)
                 elif _is_duplicate(words := _words(result.question), seen):

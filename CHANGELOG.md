@@ -8,6 +8,7 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- `ragjury golden generate` stopped on the first draft that failed at the LLM, e.g. when Ollama aborted a reply with "token repeat limit reached" (a model loop that repeats at temperature 0). Such a draft is now recorded as a `provider_error` rejection and the run goes on; three failures in a row still stop it, since that means the LLM is down.
 - Chunks were too long for the embedding model: sizes were counted in words, but bge-small reads at most 512 of its own tokens and silently ignores the rest, so 75% of baseline chunks lost their end. `build_pipeline` now counts tokens with the embedder's own tokenizer (`ModelTokenizer`) and caps `chunk_size` at the model's window (510 for bge-small: 512 minus `[CLS]` and `[SEP]`), saying so when it does. Chunk ids and counts change (baseline: 624 to 749 chunks).
 - The test for archive paths escaping the corpus folder looked in the wrong place and would have passed without the protection; it now covers three escape paths and fails when the check is removed.
 - `BM25Retriever.retrieve` relied on an `assert`, which `python -O` removes; it is now an explicit check that raises `RetrievalError`.
