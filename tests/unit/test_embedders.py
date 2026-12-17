@@ -14,11 +14,12 @@ from ragjury.exceptions import ProviderError
 from ragjury.pipeline.embedders import (
     CachedEmbedder,
     EmbeddingCache,
+    ModelTokenizer,
     SentenceTransformerEmbedder,
     default_prefixes,
     make_embedder,
 )
-from tests.fakes import FAKE_DIMENSION, FakeEncoder, fake_vector
+from tests.fakes import FAKE_DIMENSION, FakeEncoder, FakeHFTokenizer, fake_vector
 
 BGE_QUERY = "Represent this sentence for searching relevant passages: "
 
@@ -225,3 +226,55 @@ class TestMakeEmbedder:
         assert isinstance(embedder, CachedEmbedder)
         assert embedder.model_name == "BAAI/bge-small-en-v1.5"
         embedder.cache.close()
+
+
+class TestModelTokenizer:
+    def test_spans_come_from_the_tokenizer_offsets(self) -> None:
+        tokenizer = ModelTokenizer("BAAI/bge-small-en-v1.5", tokenizer=FakeHFTokenizer())
+        assert tokenizer.token_spans("Add CORS, now.") == [
+            (0, 3),
+            (4, 8),
+            (8, 9),
+            (10, 13),
+            (13, 14),
+        ]
+
+    def test_asks_for_offsets_without_special_tokens_or_length_warnings(self) -> None:
+        fake = FakeHFTokenizer()
+        ModelTokenizer("m", tokenizer=fake).token_spans("x")
+        assert fake.calls == [
+            {"add_special_tokens": False, "return_offsets_mapping": True, "verbose": False}
+        ]
+
+    def test_empty_spans_are_dropped(self) -> None:
+        class Zeros(FakeHFTokenizer):
+            def __call__(self, text: str, **kwargs: Any) -> dict[str, list[tuple[int, int]]]:
+                return {"offset_mapping": [(0, 0), (0, 2), (2, 2)]}
+
+        assert ModelTokenizer("m", tokenizer=Zeros()).token_spans("ab") == [(0, 2)]
+
+    def test_window_leaves_room_for_special_tokens(self) -> None:
+        tokenizer = ModelTokenizer("BAAI/bge-small-en-v1.5", tokenizer=FakeHFTokenizer())
+        assert tokenizer.window == 510
+
+    def test_window_leaves_room_for_the_document_prefix(self) -> None:
+        # e5 puts "passage: " (2 fake tokens: "passage" and ":") before every document.
+        tokenizer = ModelTokenizer("intfloat/e5-small-v2", tokenizer=FakeHFTokenizer())
+        assert tokenizer.document_prefix == "passage: "
+        assert tokenizer.window == 508
+
+    @pytest.mark.parametrize("unset", [0, -1, int(1e30)])
+    def test_window_falls_back_when_the_limit_is_unset(self, unset: int) -> None:
+        tokenizer = ModelTokenizer("m", tokenizer=FakeHFTokenizer(model_max_length=unset))
+        assert tokenizer.window == 510
+
+    @pytest.mark.real_tokenizer_loader
+    def test_load_failure_is_a_provider_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import transformers
+
+        def refuse(*args: Any, **kwargs: Any) -> None:
+            raise OSError("no such model")
+
+        monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", refuse)
+        with pytest.raises(ProviderError, match="cannot load the tokenizer of missing/model"):
+            ModelTokenizer("missing/model").token_spans("x")

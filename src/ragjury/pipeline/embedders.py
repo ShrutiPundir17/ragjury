@@ -20,7 +20,7 @@ import hashlib
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -36,6 +36,12 @@ Vectors = npt.NDArray[np.float32]
 """A 2-D float32 array with one L2-normalized row per text."""
 
 DEFAULT_BATCH_SIZE = 32
+
+FALLBACK_MAX_LENGTH = 512
+"""Input limit assumed when a tokenizer does not state a usable one."""
+
+_UNSET_MAX_LENGTH = 1_000_000
+"""Tokenizers without a limit report a huge sentinel such as 1e30; above this means unset."""
 
 _PREFIXES: tuple[tuple[str, str, str], ...] = (
     # (model id prefix, query prefix, document prefix), matched case-insensitively.
@@ -166,6 +172,82 @@ class SentenceTransformerEmbedder:
                 msg = f"cannot load embedding model {self.model_name}: {exc}"
                 raise ProviderError(msg) from exc
         return self._model
+
+
+class HFTokenizer(Protocol):
+    """The parts of a Hugging Face fast tokenizer that `ModelTokenizer` uses."""
+
+    model_max_length: int
+
+    def __call__(self, text: str, **kwargs: Any) -> Any:
+        """Tokenize ``text``."""
+        ...
+
+    def num_special_tokens_to_add(self, pair: bool = False) -> int:
+        """Return how many special tokens (e.g. [CLS], [SEP]) the model adds to one input."""
+        ...
+
+
+class ModelTokenizer:
+    """Counts tokens exactly as an embedding model's own tokenizer does.
+
+    Chunkers size chunks with it, so a chunk of ``window`` tokens fits the model's input
+    once the special tokens and the document prefix are added: nothing is cut off silently.
+
+    Args:
+        model_name: Hugging Face model id; its tokenizer is loaded on first use.
+        document_prefix: Instruction put before documents; ``None`` uses `default_prefixes`.
+        tokenizer: An already loaded tokenizer, e.g. a fake in tests.
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        *,
+        document_prefix: str | None = None,
+        tokenizer: HFTokenizer | None = None,
+    ) -> None:
+        self.model_name = model_name
+        self.document_prefix = (
+            default_prefixes(model_name)[1] if document_prefix is None else document_prefix
+        )
+        self._tokenizer = tokenizer
+
+    def token_spans(self, text: str) -> list[tuple[int, int]]:
+        """Return the character span of every model token in ``text``.
+
+        Raises:
+            ProviderError: If the tokenizer cannot be loaded.
+        """
+        encoding = self._load()(
+            text, add_special_tokens=False, return_offsets_mapping=True, verbose=False
+        )
+        return [(int(start), int(end)) for start, end in encoding["offset_mapping"] if end > start]
+
+    @property
+    def window(self) -> int:
+        """Content tokens one document can hold: the input limit minus specials and prefix.
+
+        Raises:
+            ProviderError: If the tokenizer cannot be loaded.
+        """
+        tokenizer = self._load()
+        limit = tokenizer.model_max_length
+        if not 0 < limit < _UNSET_MAX_LENGTH:
+            limit = FALLBACK_MAX_LENGTH
+        prefix = len(self.token_spans(self.document_prefix)) if self.document_prefix else 0
+        return int(limit) - tokenizer.num_special_tokens_to_add(pair=False) - prefix
+
+    def _load(self) -> HFTokenizer:
+        if self._tokenizer is None:
+            try:
+                from transformers import AutoTokenizer
+
+                self._tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+            except Exception as exc:  # download, file and config errors all end up here
+                msg = f"cannot load the tokenizer of {self.model_name}: {exc}"
+                raise ProviderError(msg) from exc
+        return self._tokenizer
 
 
 class EmbeddingCache:

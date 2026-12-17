@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -88,3 +90,25 @@ class FakeProvider:
 
     def close(self) -> None:
         self.closed = True
+
+
+class FakeHFTokenizer:
+    """A Hugging Face tokenizer stand-in: one token per word or punctuation mark.
+
+    It adds two special tokens per input, like BERT's [CLS] and [SEP], and has a 512-token
+    limit, so `ModelTokenizer.window` is 510 for a model with no document prefix.
+    """
+
+    _TOKEN = re.compile(r"\w+|[^\w\s]")
+
+    def __init__(self, model_max_length: int = 512, specials: int = 2) -> None:
+        self.model_max_length = model_max_length
+        self.specials = specials
+        self.calls: list[dict[str, Any]] = []
+
+    def __call__(self, text: str, **kwargs: Any) -> dict[str, list[tuple[int, int]]]:
+        self.calls.append(kwargs)
+        return {"offset_mapping": [m.span() for m in self._TOKEN.finditer(text)]}
+
+    def num_special_tokens_to_add(self, pair: bool = False) -> int:
+        return self.specials * (2 if pair else 1)

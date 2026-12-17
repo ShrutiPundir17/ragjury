@@ -32,3 +32,22 @@ def test_bge_small_ranks_the_relevant_chunk_first(tmp_path: Path) -> None:
     again = embedder.embed_documents(chunks)
     np.testing.assert_array_equal(again, documents)
     assert embedder.misses == 4
+
+
+def test_chunks_sized_by_the_model_tokenizer_fit_its_window() -> None:
+    from ragjury.config import PipelineConfig
+    from ragjury.pipeline.chunkers import make_chunker
+    from ragjury.pipeline.embedders import ModelTokenizer
+    from ragjury.pipeline.loaders import parse_markdown
+
+    tokenizer = ModelTokenizer(MODEL)
+    assert tokenizer.window == 510
+    paragraph = "FastAPI's CORSMiddleware handles cross-origin requests and preflights. " * 12
+    text = "# CORS\n\n" + "\n\n".join([paragraph] * 40)
+    document = parse_markdown(text, "cors.md")
+    config = PipelineConfig(chunker="recursive", chunk_size=tokenizer.window, overlap=64)
+    chunks = make_chunker(config, tokenizer).chunk(document)
+    hf = tokenizer._load()
+    lengths = [len(hf(chunk.text, add_special_tokens=True)["input_ids"]) for chunk in chunks]
+    assert len(chunks) > 1
+    assert max(lengths) <= 512

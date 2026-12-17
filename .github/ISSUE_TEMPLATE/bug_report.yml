@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in RAGJury does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the existing issues first.
+        Security problems go to a private [security advisory](../security/advisories/new), never an issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you run, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands, and the config YAML if you changed it.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: The full error message or traceback. Remove any API keys first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: RAGJury version
+      description: Output of `ragjury --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Python version, and LLM provider and model (e.g. Ollama qwen2.5:7b-instruct).
+    validations:
+      required: true

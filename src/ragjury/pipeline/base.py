@@ -16,8 +16,8 @@ from typing import Protocol
 
 from ragjury.config import PipelineConfig
 from ragjury.exceptions import ConfigError
-from ragjury.pipeline.chunkers import Chunk, make_chunker
-from ragjury.pipeline.embedders import make_embedder
+from ragjury.pipeline.chunkers import Chunk, Tokenizer, make_chunker
+from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.generators import Generator, make_generator
 from ragjury.pipeline.loaders import load_corpus
 from ragjury.pipeline.retrievers import RetrievedChunk, Retriever, make_retriever
@@ -133,9 +133,46 @@ class RAGPipeline:
         )
 
 
-def build_chunks(config: PipelineConfig, corpus_dir: Path) -> list[Chunk]:
-    """Load the corpus and chunk it as ``config`` says."""
-    return make_chunker(config).chunk_all(load_corpus(corpus_dir))
+def build_chunks(
+    config: PipelineConfig,
+    corpus_dir: Path,
+    tokenizer: Tokenizer | None = None,
+    *,
+    max_tokens: int | None = None,
+) -> list[Chunk]:
+    """Load the corpus and chunk it as ``config`` says.
+
+    Args:
+        config: Pipeline settings.
+        corpus_dir: Folder of Markdown documents.
+        tokenizer: Token counter; defaults to `RegexTokenizer`.
+        max_tokens: Upper bound on chunk size, e.g. the embedder's window; ``chunk_size``
+            above it is lowered to it.
+
+    Raises:
+        ConfigError: If ``overlap`` does not fit inside the lowered chunk size.
+        CorpusError: If the corpus cannot be loaded.
+    """
+    return make_chunker(effective_chunk_config(config, max_tokens), tokenizer).chunk_all(
+        load_corpus(corpus_dir)
+    )
+
+
+def effective_chunk_config(config: PipelineConfig, max_tokens: int | None) -> PipelineConfig:
+    """Return ``config`` with ``chunk_size`` lowered to ``max_tokens`` when it is above it.
+
+    Raises:
+        ConfigError: If ``overlap`` is not smaller than the lowered chunk size.
+    """
+    if max_tokens is None or config.chunk_size <= max_tokens:
+        return config
+    if config.overlap >= max_tokens:
+        msg = (
+            f"overlap {config.overlap} must be smaller than {max_tokens}, the largest chunk "
+            f"{config.embedder} can embed"
+        )
+        raise ConfigError(msg)
+    return config.model_copy(update={"chunk_size": max_tokens})
 
 
 def build_pipeline(
@@ -145,6 +182,7 @@ def build_pipeline(
     *,
     cache_dir: Path = DEFAULT_CACHE_DIR,
     progress: Callable[[str], None] | None = None,
+    tokenizer: Tokenizer | None = None,
 ) -> RAGPipeline:
     """Assemble and index the built-in pipeline.
 
@@ -158,6 +196,9 @@ def build_pipeline(
         client: LLM client for the generator.
         cache_dir: Where embeddings and the vector index are kept.
         progress: Called with short status messages, e.g. to print them.
+        tokenizer: Token counter for chunking. ``None`` (the default) counts with the
+            embedder's own tokenizer and caps chunks at its window, so no chunk is cut off
+            when embedded; pass one (e.g. `RegexTokenizer`) to skip loading it.
 
     Raises:
         ConfigError: If the config asks for a component that does not exist yet.
@@ -167,7 +208,16 @@ def build_pipeline(
         msg = "rerankers are not implemented yet; set reranker: null"
         raise ConfigError(msg)
     report = progress or (lambda message: None)
-    chunks = build_chunks(config, corpus_dir)
+    max_tokens = None
+    if tokenizer is None:
+        model_tokenizer = ModelTokenizer(config.embedder)
+        tokenizer, max_tokens = model_tokenizer, model_tokenizer.window
+        if config.chunk_size > max_tokens:
+            report(
+                f"chunk_size {config.chunk_size} is above {config.embedder}'s window; "
+                f"chunks are capped at {max_tokens} tokens"
+            )
+    chunks = build_chunks(config, corpus_dir, tokenizer, max_tokens=max_tokens)
     documents = len({chunk.doc_id for chunk in chunks})
     report(f"Indexing {len(chunks)} chunks from {documents} documents ({config.retriever})")
     embedder = make_embedder(config, cache_path=cache_dir / "embeddings.sqlite")
