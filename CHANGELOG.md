@@ -14,6 +14,8 @@ All notable changes are documented here. The format follows
 
 - Project skeleton: `src/` package layout, CLI entry point, tooling (uv, ruff, mypy, pytest, pre-commit).
 - CI workflow: lint, strict type-check and unit tests with coverage on every push and pull request.
+- Pull request checks modelled on Haystack, Phoenix, Pydantic and uv: lint, type-check and tests on Python 3.11-3.13 as separate jobs; a package build that installs the wheel in a clean environment and smoke-tests it; dependency review (vulnerabilities, GPL/AGPL licences); zizmor audit of the workflows; Conventional Commits PR titles. One `CI passed` job gathers the CI results for branch protection.
+- Repository security: Dependabot vulnerability alerts and security fixes on, a 7-day Dependabot cooldown for routine updates, and a CODEOWNERS file.
 - `PipelineConfig` (Pydantic, frozen) with `config_hash()`, the SHA-256 of its sorted JSON, plus `load_config()` and `configs/pipelines/baseline.yaml`.
 - Markdown loader (`pipeline/loaders.py`): strips YAML front matter into metadata, splits each document into sections with heading paths and character offsets, and computes a corpus hash.
 - Chunkers (`pipeline/chunkers.py`): fixed-token, recursive and heading-aware, behind one `Chunker` interface and chosen by `PipelineConfig.chunker`. Chunks are exact slices with stable `doc_id#chunk_n` ids; token counting is pluggable.
