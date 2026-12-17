@@ -17,12 +17,14 @@ from ragjury.datagen.generate import (
     rejection_summary,
     write_rejections,
 )
-from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR
+from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR, GOLDEN_TARGETS
 from ragjury.datagen.schema import write_questions
+from ragjury.datagen.validate import validate_golden_set
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, RAGJuryError
 from ragjury.pipeline.base import DEFAULT_CACHE_DIR, build_chunks, build_pipeline
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
+from ragjury.pipeline.loaders import load_corpus
 from ragjury.providers import LLMCache, LLMClient
 
 app = typer.Typer(
@@ -199,6 +201,57 @@ def golden_generate(
             f"Fewer candidates than asked for: {', '.join(report.exhausted)}",
             fg=typer.colors.YELLOW,
         )
+
+
+@golden_app.command("validate")
+def golden_validate(
+    path: Annotated[
+        Path, typer.Option("--path", help="Golden-set file to validate.")
+    ] = DEFAULT_DATA_DIR / "golden_set.jsonl",
+    corpus: Annotated[
+        Path, typer.Option("--corpus", help="Corpus folder the gold spans point into.")
+    ] = DEFAULT_CORPUS_DIR,
+    partial: Annotated[
+        bool,
+        typer.Option("--partial", help="Do not require the planned type counts (mid-review)."),
+    ] = False,
+    embeddings: Annotated[
+        bool,
+        typer.Option(
+            "--embeddings/--no-embeddings", help="Check near duplicates by embedding similarity."
+        ),
+    ] = True,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="Embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Check the golden set: schema, gold evidence, duplicates and type counts."""
+    if not corpus.is_dir():
+        _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
+    try:
+        documents = {document.doc_id: document.text for document in load_corpus(corpus)}
+        embedder = (
+            make_embedder(PipelineConfig(), cache_path=cache_dir / "embeddings.sqlite")
+            if embeddings
+            else None
+        )
+        report = validate_golden_set(path, documents, embedder, check_targets=not partial)
+    except RAGJuryError as error:
+        _fail(error)
+    typer.echo(f"{path}: {report.questions} questions, sha256 {report.dataset_sha256[:12]}")
+    for kind, count in report.type_counts.items():
+        typer.echo(f"  {kind:<13} {count:>3} / {GOLDEN_TARGETS[kind]}")
+    for issue in report.issues:
+        colour = typer.colors.RED if issue.severity == "error" else typer.colors.YELLOW
+        where = f"{issue.question_id}: " if issue.question_id else ""
+        typer.secho(f"{issue.severity} [{issue.check}] {where}{issue.message}", fg=colour)
+    if not report.ok:
+        typer.secho(
+            f"Invalid: {len(report.errors)} error(s), {len(report.warnings)} warning(s).",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(1)
+    typer.secho(f"Valid, with {len(report.warnings)} warning(s).", fg=typer.colors.GREEN)
 
 
 @app.command()
