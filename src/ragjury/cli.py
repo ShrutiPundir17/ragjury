@@ -1,5 +1,8 @@
 """Command-line interface: the `ragjury` command."""
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -14,6 +17,7 @@ from ragjury.datagen.generate import (
     rejection_summary,
     write_rejections,
 )
+from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR
 from ragjury.datagen.schema import write_questions
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, RAGJuryError
@@ -195,3 +199,31 @@ def golden_generate(
             f"Fewer candidates than asked for: {', '.join(report.exhausted)}",
             fg=typer.colors.YELLOW,
         )
+
+
+@app.command()
+def dashboard(
+    golden_dir: Annotated[
+        Path,
+        typer.Option("--golden-dir", help="Folder with candidates and the golden set."),
+    ] = DEFAULT_DATA_DIR,
+    corpus: Annotated[
+        Path, typer.Option("--corpus", help="Corpus folder, to show evidence in context.")
+    ] = DEFAULT_CORPUS_DIR,
+    port: Annotated[int, typer.Option("--port", help="Port to serve on.")] = 8501,
+) -> None:
+    """Open the Streamlit dashboard in your browser."""
+    app_path = Path(__file__).parent / "dashboard" / "app.py"
+    env = {
+        **os.environ,
+        "RAGJURY_GOLDEN_DIR": str(golden_dir.resolve()),
+        "RAGJURY_CORPUS_DIR": str(corpus.resolve()),
+    }
+    command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
+    # Localhost only: the Review page writes files, so it must not be reachable from the
+    # network. Headless skips Streamlit's first-run email prompt, which blocks the terminal.
+    command += ["--server.address", "localhost", "--server.port", str(port)]
+    command += ["--server.headless", "true"]
+    command += ["--browser.gatherUsageStats", "false"]
+    typer.echo(f"Opening the dashboard at http://localhost:{port} (Ctrl+C to stop)")
+    raise typer.Exit(subprocess.call(command, env=env))

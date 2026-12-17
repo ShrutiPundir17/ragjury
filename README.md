@@ -53,6 +53,20 @@ Candidates are reviewed by hand before they enter the golden set. Settings live 
 [configs/datagen/default.yaml](configs/datagen/default.yaml); calls are cached, so an
 interrupted run continues where it stopped.
 
+## Review the candidates
+
+```bash
+uv run ragjury dashboard            # opens http://localhost:8501 on your machine only
+```
+
+The **Review** page shows each candidate with its reference answer and its gold evidence
+highlighted in the source document. Accept it as is, edit the question, answer or
+difficulty and accept, or reject it with a reason (vague, trivially keyword-matched, wrong
+answer, duplicate). Every decision is appended to `data/golden/review_decisions.jsonl`,
+and `data/golden/golden_set.jsonl` is rebuilt at once from the accepted questions, so a
+closed tab loses nothing. Accepted questions get stable ids `q001`, `q002`, …; a progress
+table shows how many of each type are accepted against the golden-set targets.
+
 ## Development
 
 ```bash
