@@ -1,0 +1,22 @@
+"""Streamlit entry point of the RAGJury dashboard.
+
+Run it with ``ragjury dashboard``, or ``streamlit run streamlit_app.py`` from the
+repository root. More pages join the navigation as the phases add them.
+"""
+
+import streamlit as st
+
+from ragjury.dashboard.views import review
+
+
+def main() -> None:
+    """Configure the app and run the selected page."""
+    st.set_page_config(page_title="RAGJury", page_icon=":material/gavel:", layout="wide")
+    pages = [
+        st.Page(review.render, title="Review", url_path="review", icon=":material/fact_check:"),
+    ]
+    st.navigation(pages).run()
+
+
+if __name__ == "__main__":
+    main()
