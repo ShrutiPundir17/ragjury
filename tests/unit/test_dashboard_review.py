@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -88,6 +89,11 @@ def _button(app: AppTest, label: str):  # type: ignore[no-untyped-def]
     return next(button for button in app.button if button.label == label)
 
 
+def _question(app: AppTest) -> str:
+    """The question as displayed: the Markdown source with its escapes removed."""
+    return re.sub(r"\\(.)", r"\1", app.subheader[0].value)
+
+
 def _metrics(app: AppTest) -> dict[str, str]:
     return {metric.label: metric.value for metric in app.metric}
 
@@ -96,7 +102,7 @@ def test_first_view_shows_progress_candidate_flag_and_evidence(paths: ReviewPath
     app = _run()
     assert not app.exception
     assert _metrics(app) == {"Reviewed": "0 / 3", "Accepted": "0", "Rejected": "0", "Pending": "3"}
-    assert app.subheader[0].value == "Question cand-a?"
+    assert _question(app) == "Question cand-a?"
     assert any("copies six or more words" in w.value for w in app.warning)
     assert app.text_input(key="review_reviewer").value == "Tester"
 
@@ -109,7 +115,7 @@ def test_accept_with_edits_writes_log_and_golden_set(paths: ReviewPaths) -> None
     assert not app.exception
     assert "Accepted as q001" in app.success[0].value
     assert _metrics(app)["Accepted"] == "1"
-    assert app.subheader[0].value == "Question cand-b?"  # moved on to the next pending one
+    assert _question(app) == "Question cand-b?"  # moved on to the next pending one
 
     golden = read_questions(paths.golden)
     assert [(q.id, q.question, q.difficulty, q.reviewed_by) for q in golden] == [
@@ -143,15 +149,15 @@ def test_blank_reviewer_blocks_the_decision(paths: ReviewPaths) -> None:
 def test_navigation_and_filters(paths: ReviewPaths) -> None:
     app = _run()
     _button(app, "Next ▶").click().run()
-    assert app.subheader[0].value == "Question cand-b?"
+    assert _question(app) == "Question cand-b?"
     _button(app, "◀ Previous").click().run()
-    assert app.subheader[0].value == "Question cand-a?"
+    assert _question(app) == "Question cand-a?"
 
     app.multiselect(key="review_types").set_value(["numeric"]).run()
-    assert app.subheader[0].value == "Question cand-b?"
+    assert _question(app) == "Question cand-b?"
     app.multiselect(key="review_types").set_value(["factual"]).run()
     app.checkbox(key="review_flagged").check().run()
-    assert app.subheader[0].value == "Question cand-a?"
+    assert _question(app) == "Question cand-a?"
     app.multiselect(key="review_statuses").set_value(["rejected"]).run()
     assert "Nothing left to review" in app.success[0].value
 
@@ -189,5 +195,5 @@ def test_entry_point_keeps_the_page_after_a_click(paths: ReviewPaths) -> None:
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     _button(app, "Next ▶").click().run()
     assert not app.exception
-    assert app.subheader[0].value == "Question cand-b?"
+    assert _question(app) == "Question cand-b?"
     assert not (APP.parent / "pages").exists()

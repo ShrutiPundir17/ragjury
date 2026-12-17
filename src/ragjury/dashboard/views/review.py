@@ -13,6 +13,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from ragjury.dashboard.components.text import literal_markdown
 from ragjury.datagen.review import (
     GOLDEN_TARGETS,
     REJECT_REASONS,
@@ -162,7 +163,7 @@ def _navigate(count: int) -> int:
 
 def _show_candidate(candidate: GoldenQuestion, log: DecisionLog, paths: ReviewPaths) -> None:
     status = log.status(candidate.id)
-    st.subheader(candidate.question)
+    st.subheader(literal_markdown(candidate.question), anchor=False)
     st.caption(
         f"`{candidate.id}` · {candidate.type.replace('_', '-')} · {candidate.difficulty} · "
         f"status: **{status}**"
@@ -171,7 +172,7 @@ def _show_candidate(candidate: GoldenQuestion, log: DecisionLog, paths: ReviewPa
     for flag in flags:
         st.warning(_flag_text(flag))
     st.markdown("**Reference answer**")
-    st.info(candidate.expected_answer)
+    st.info(literal_markdown(candidate.expected_answer))
     st.markdown(f"**Gold evidence** ({len(candidate.gold_spans)} span(s))")
     try:
         documents = _documents(str(paths.corpus))

@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The Review page showed questions and reference answers as Markdown, so stored text could display differently from what is saved: `"__main__"` appeared as a bold "main", and `$…$`, `*`, `[…]` or `:emoji:` codes could change too. Both are now shown exactly as written, with backtick code spans still formatted as code.
 
 - `ragjury golden generate` stopped on the first draft that failed at the LLM, e.g. when Ollama aborted a reply with "token repeat limit reached" (a model loop that repeats at temperature 0). Such a draft is now recorded as a `provider_error` rejection and the run goes on; three failures in a row still stop it, since that means the LLM is down.
 - Generation prompts `<type>_v2` (now the default) add a rule on escaping double quotes inside JSON strings: with v1, a draft quoting code such as `host="0.0.0.0"` made `qwen2.5:7b-instruct` loop in JSON mode until Ollama aborted it. On nine quote-heavy chunks, valid replies went from 8/9 to 9/9. Replies are capped at 600 tokens (`max_tokens`), and Ollama's "token repeat limit reached" error is no longer retried, since at temperature 0 a retry repeats the loop exactly. The v1 prompts are unchanged.
