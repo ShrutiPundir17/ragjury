@@ -6,11 +6,19 @@ from typing import Annotated, NoReturn
 import typer
 
 from ragjury import __version__
-from ragjury.config import load_config
+from ragjury.config import PipelineConfig, load_config
 from ragjury.corpus import fetch_corpus, load_source
+from ragjury.datagen.generate import (
+    QuestionGenerator,
+    load_datagen_config,
+    rejection_summary,
+    write_rejections,
+)
+from ragjury.datagen.schema import write_questions
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, RAGJuryError
-from ragjury.pipeline.base import DEFAULT_CACHE_DIR, build_pipeline
+from ragjury.pipeline.base import DEFAULT_CACHE_DIR, build_chunks, build_pipeline
+from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.providers import LLMCache, LLMClient
 
 app = typer.Typer(
@@ -126,3 +134,64 @@ def corpus_fetch(
         _fail(error)
     typer.echo(f"Wrote {result.documents} documents to {result.path}")
     typer.echo(f"corpus_hash: {result.corpus_hash}")
+
+
+golden_app = typer.Typer(help="Build and check the golden set.", no_args_is_help=True)
+app.add_typer(golden_app, name="golden")
+
+
+@golden_app.command("generate")
+def golden_generate(
+    config_path: Annotated[
+        Path, typer.Option("--config", "-c", help="Generation config YAML.")
+    ] = Path("configs/datagen/default.yaml"),
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = Path(
+        "data/corpus/fastapi"
+    ),
+    out: Annotated[Path, typer.Option("--out", help="Candidates JSONL to write.")] = Path(
+        "data/golden/candidates.jsonl"
+    ),
+    rejected_out: Annotated[
+        Path, typer.Option("--rejected-out", help="Rejected drafts JSONL to write.")
+    ] = Path("data/golden/candidates_rejected.jsonl"),
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Draft candidate golden-set questions with an LLM, for human review."""
+    load_dotenv()
+    if not corpus.is_dir():
+        _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
+    try:
+        config = load_datagen_config(config_path)
+        tokenizer = ModelTokenizer(config.embedder)
+        reference = PipelineConfig(
+            chunker="fixed",
+            chunk_size=config.chunk_size,
+            overlap=config.overlap,
+            embedder=config.embedder,
+        )
+        chunks = build_chunks(reference, corpus, tokenizer, max_tokens=tokenizer.window)
+        embedder = make_embedder(reference, cache_path=cache_dir / "embeddings.sqlite")
+        with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
+            generator = QuestionGenerator(client, config, chunks, embedder)
+            _progress(
+                f"Drafting {sum(config.counts.values())} candidates with {config.model} from "
+                f"{generator.sampler.eligible} of {len(chunks)} reference chunks"
+            )
+            report = generator.generate(progress=_progress)
+    except RAGJuryError as error:
+        _fail(error)
+    write_questions(out, report.candidates)
+    write_rejections(rejected_out, report.rejections)
+    typer.echo(f"Wrote {len(report.candidates)} candidates to {out}")
+    reasons = ", ".join(
+        f"{reason} {n}" for reason, n in rejection_summary(report.rejections).items()
+    )
+    typer.echo(f"Rejected {len(report.rejections)} drafts ({reasons or 'none'}) to {rejected_out}")
+    typer.echo(f"LLM calls: {report.calls} ({report.cached_calls} from cache)")
+    if report.exhausted:
+        typer.secho(
+            f"Fewer candidates than asked for: {', '.join(report.exhausted)}",
+            fg=typer.colors.YELLOW,
+        )

@@ -1,0 +1,19 @@
+# Golden-set candidate generation (Phase 2).
+# About 250 candidates in the plan's proportions; review keeps about 85 of them, and the
+# 10 unanswerable and 5 adversarial questions are written by hand.
+model: qwen2.5:7b-instruct
+seed: 42
+prompt_version: v1
+counts:
+  factual: 88
+  multi_hop: 59
+  comparison: 35
+  procedural: 44
+  numeric: 24
+# Reference chunker: fixed windows counted with the embedder's tokenizer, capped at its
+# window (510 tokens for bge-small).
+embedder: BAAI/bge-small-en-v1.5
+chunk_size: 512
+overlap: 64
+min_words: 60
+attempts_per_candidate: 3.0
