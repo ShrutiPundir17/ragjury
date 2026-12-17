@@ -43,7 +43,7 @@ from ragjury.datagen.schema import (
     GoldSpan,
     QuestionType,
 )
-from ragjury.exceptions import ConfigError
+from ragjury.exceptions import ConfigError, ProviderError
 
 if TYPE_CHECKING:
     from ragjury.pipeline.chunkers import Chunk
@@ -72,6 +72,8 @@ _COPIED_WORDS = 6
 _NEAR_DUPLICATE = 0.95
 _GROUP_SIZES: dict[QuestionType, int] = {"multi_hop": 2, "comparison": 2}
 _THREE_HOP_EVERY = 3
+MAX_FAILURES_IN_A_ROW = 3
+"""Drafts in a row that may fail at the provider before the run stops: the LLM is down."""
 """Every third multi-hop draft uses three chunks instead of two."""
 
 _WORD = re.compile(r"[A-Za-z]{2,}")
@@ -98,6 +100,7 @@ class DatagenConfig(BaseModel):
         overlap: Reference chunk overlap in tokens.
         min_words: Chunks with fewer prose words (outside code blocks) are not used.
         attempts_per_candidate: Drafts tried per wanted candidate before giving up on a type.
+        max_tokens: Cap on each reply's length, so a model that loops stops early.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -105,12 +108,13 @@ class DatagenConfig(BaseModel):
     model: str = Field(default="qwen2.5:7b-instruct", min_length=1)
     counts: dict[QuestionType, int] = Field(default_factory=lambda: dict(DEFAULT_COUNTS))
     seed: int = 42
-    prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    prompt_version: str = Field(default="v2", pattern=r"^v\d+$")
     embedder: str = "BAAI/bge-small-en-v1.5"
     chunk_size: int = Field(default=512, gt=0)
     overlap: int = Field(default=64, ge=0)
     min_words: int = Field(default=60, ge=0)
     attempts_per_candidate: float = Field(default=3.0, ge=1.0)
+    max_tokens: int = Field(default=600, gt=0)
 
     @field_validator("counts")
     @classmethod
@@ -459,11 +463,15 @@ class QuestionGenerator:
 
         Raises:
             ConfigError: If a prompt is missing.
-            ProviderError: If the LLM fails after retries. Finished calls stay cached,
-                so a rerun continues cheaply.
+            ProviderError: If `MAX_FAILURES_IN_A_ROW` drafts in a row fail at the LLM
+                after retries, which means the LLM is down. A single failing draft, e.g.
+                one where the model loops until the provider aborts it, is recorded as a
+                ``provider_error`` rejection instead. Finished calls stay cached, so a
+                rerun continues cheaply.
         """
         report = GenerationReport()
         seen: list[set[str]] = []
+        failures_in_a_row = 0
         prompts = {
             question_type: load_generation_prompt(question_type, self.config.prompt_version)
             for question_type in self.config.counts
@@ -477,7 +485,15 @@ class QuestionGenerator:
                 sources = self.sampler.next(question_type)
                 if sources is None:
                     break
-                result = self._draft(question_type, prompt, sources, report)
+                try:
+                    result = self._draft(question_type, prompt, sources, report)
+                except ProviderError as exc:
+                    failures_in_a_row += 1
+                    if failures_in_a_row >= MAX_FAILURES_IN_A_ROW:
+                        raise
+                    result = _reject(question_type, "provider_error", str(exc), sources, "")
+                else:
+                    failures_in_a_row = 0
                 if isinstance(result, Rejection):
                     report.rejections.append(result)
                 elif _is_duplicate(words := _words(result.question), seen):
@@ -505,6 +521,7 @@ class QuestionGenerator:
             self.config.model,
             system=prompt.system,
             seed=self.config.seed,
+            max_tokens=self.config.max_tokens,
             json_mode=True,
         )
         report.calls += 1

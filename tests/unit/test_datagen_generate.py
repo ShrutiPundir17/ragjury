@@ -19,6 +19,7 @@ from ragjury import cli
 from ragjury.datagen import generate as gen
 from ragjury.datagen.generate import (
     DEFAULT_COUNTS,
+    MAX_FAILURES_IN_A_ROW,
     ChunkSampler,
     DatagenConfig,
     QuestionGenerator,
@@ -182,16 +183,38 @@ class TestConfig:
         assert load_datagen_config(empty) == DatagenConfig()
 
 
+V1_HASHES = {
+    "factual": "3772c1871893",
+    "multi_hop": "17838cb629fe",
+    "comparison": "8b8f62e646b3",
+    "procedural": "24cd44717c40",
+    "numeric": "da393f639f02",
+}
+"""Pinned hashes of the released v1 prompts: never edit a released prompt."""
+
+
 class TestPrompts:
+    @pytest.mark.parametrize("version", ["v1", "v2"])
     @pytest.mark.parametrize("question_type", GENERATED_TYPES)
-    def test_every_generated_type_has_a_prompt(self, question_type: Any) -> None:
-        prompt = load_generation_prompt(question_type)
-        assert prompt.prompt_id == f"{question_type}_v1"
+    def test_every_generated_type_has_a_prompt(self, question_type: Any, version: str) -> None:
+        prompt = load_generation_prompt(question_type, version)
+        assert prompt.prompt_id == f"{question_type}_{version}"
         assert len(prompt.sha256) == 64
         assert '"evidence"' in prompt.system
         rendered = prompt.render("[P1] T\ncode: {x} costs $5 and $passages")
         assert "{x} costs $5 and $passages" in rendered
         assert "$passages\n" not in rendered.split("[P1]")[0]
+
+    @pytest.mark.parametrize("question_type", GENERATED_TYPES)
+    def test_v2_only_adds_the_escaping_rule(self, question_type: Any) -> None:
+        v1, v2 = (load_generation_prompt(question_type, v) for v in ("v1", "v2"))
+        assert v1.user == v2.user
+        assert 'host=\\"0.0.0.0\\"' in v2.system and "host=\\" not in v1.system
+        assert v2.system.replace(v1.system.split("\n\nReturn only")[0], "").startswith("\n- ")
+
+    def test_v1_prompts_are_unchanged(self) -> None:
+        hashes = {t: load_generation_prompt(t, "v1").sha256[:12] for t in GENERATED_TYPES}
+        assert hashes == V1_HASHES
 
     def test_prompts_differ_by_type(self) -> None:
         hashes = {load_generation_prompt(t).sha256 for t in GENERATED_TYPES}
@@ -520,7 +543,8 @@ class TestGenerator:
         assert messages == ["factual: 1/1 candidates"]
         request = fake.requests[0]
         assert request.json_mode and request.temperature == 0 and request.seed == 42
-        assert request.system == load_generation_prompt("factual").system
+        assert request.max_tokens == 600
+        assert request.system == load_generation_prompt("factual", "v2").system
         assert "[P1]" in request.prompt
 
     def test_generate_retries_after_rejections_and_records_them(self) -> None:
@@ -561,10 +585,29 @@ class TestGenerator:
             QuestionGenerator(llm, config, items, TopicEmbedder(items)).generate()
         assert fake.requests == []
 
-    def test_provider_errors_propagate(self) -> None:
-        generator, _ = self.generator([ProviderError("ollama down")])
-        with pytest.raises(ProviderError, match="ollama down"):
+    def test_a_failing_draft_is_rejected_and_the_run_goes_on(self) -> None:
+        looping = ProviderError("ollama: HTTP 500: token repeat limit reached")
+        generator, fake = self.generator([looping, quoting()])
+        report = generator.generate()
+        assert len(report.candidates) == 1
+        assert [r.reason for r in report.rejections] == ["provider_error"]
+        assert "token repeat limit" in report.rejections[0].detail
+        assert len(fake.requests) == 2
+
+    def test_failures_in_a_row_stop_the_run(self) -> None:
+        down = ProviderError("ollama: connection refused")
+        generator, fake = self.generator([down] * MAX_FAILURES_IN_A_ROW, factual=5)
+        with pytest.raises(ProviderError, match="connection refused"):
             generator.generate()
+        assert len(fake.requests) == MAX_FAILURES_IN_A_ROW
+
+    def test_a_success_resets_the_failure_count(self) -> None:
+        down = ProviderError("blip")
+        script: list[str | Exception] = [down, down, quoting(), down, down, quoting("Why?")]
+        generator, _ = self.generator(script, factual=2)
+        report = generator.generate()
+        assert len(report.candidates) == 2
+        assert [r.reason for r in report.rejections] == ["provider_error"] * 4
 
 
 def test_rejections_file_and_summary(tmp_path: Path) -> None:
