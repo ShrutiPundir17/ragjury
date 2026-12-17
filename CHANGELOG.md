@@ -8,10 +8,14 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Chunks were too long for the embedding model: sizes were counted in words, but bge-small reads at most 512 of its own tokens and silently ignores the rest, so 75% of baseline chunks lost their end. `build_pipeline` now counts tokens with the embedder's own tokenizer (`ModelTokenizer`) and caps `chunk_size` at the model's window (510 for bge-small: 512 minus `[CLS]` and `[SEP]`), saying so when it does. Chunk ids and counts change (baseline: 624 to 749 chunks).
+- The test for archive paths escaping the corpus folder looked in the wrong place and would have passed without the protection; it now covers three escape paths and fails when the check is removed.
+- `BM25Retriever.retrieve` relied on an `assert`, which `python -O` removes; it is now an explicit check that raises `RetrievalError`.
 - Correct citations were flagged as made-up when the model copied the folder from `grounded_v1`'s example id (e.g. `[docs/tutorial/body.md#chunk_0]`). New default prompt `grounded_v2` shows no example id, asks for ids copied exactly from each passage's first line, and requires at least one citation unless refusing; `grounded_v1` is unchanged. Citations that add or drop whole leading folders of exactly one context id are now credited to it. The default config hash changes with the new prompt.
 
 ### Added
 
+- Community files: a Contributor Covenant 2.1 code of conduct, bug and feature issue forms, and a note in `SECURITY.md` on dependency advisories that do not affect RAGJury.
 - Project skeleton: `src/` package layout, CLI entry point, tooling (uv, ruff, mypy, pytest, pre-commit).
 - CI workflow: lint, strict type-check and unit tests with coverage on every push and pull request.
 - Pull request checks modelled on Haystack, Phoenix, Pydantic and uv: lint, type-check and tests on Python 3.11-3.13 as separate jobs; a package build that installs the wheel in a clean environment and smoke-tests it; dependency review (vulnerabilities, GPL/AGPL licences); zizmor audit of the workflows; Conventional Commits PR titles. One `CI passed` job gathers the CI results for branch protection.

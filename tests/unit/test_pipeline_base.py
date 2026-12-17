@@ -11,8 +11,16 @@ from typer.testing import CliRunner
 from ragjury import cli
 from ragjury.config import PipelineConfig
 from ragjury.exceptions import ConfigError, ProviderError
-from ragjury.pipeline.base import Answer, RAGPipeline, Usage, build_pipeline, cited_contexts
-from ragjury.pipeline.chunkers import Chunk
+from ragjury.pipeline.base import (
+    Answer,
+    RAGPipeline,
+    Usage,
+    build_chunks,
+    build_pipeline,
+    cited_contexts,
+    effective_chunk_config,
+)
+from ragjury.pipeline.chunkers import Chunk, RegexTokenizer
 from ragjury.pipeline.generators import REFUSAL, LLMGenerator
 from ragjury.pipeline.retrievers import BM25Retriever, RetrievedChunk
 from ragjury.providers.client import LLMClient
@@ -99,7 +107,57 @@ class TestRAGPipeline:
         build_pipeline(
             BM25, corpus, client, cache_dir=corpus.parent / "c", progress=messages.append
         )
+        assert messages == [
+            "chunk_size 512 is above BAAI/bge-small-en-v1.5's window; chunks are capped at 510 "
+            "tokens",
+            "Indexing 2 chunks from 2 documents (bm25)",
+        ]
+
+    def test_no_cap_message_when_chunks_fit(self, corpus: Path) -> None:
+        messages: list[str] = []
+        client, _ = fake_client([])
+        config = BM25.model_copy(update={"chunk_size": 256})
+        build_pipeline(
+            config, corpus, client, cache_dir=corpus.parent / "c", progress=messages.append
+        )
         assert messages == ["Indexing 2 chunks from 2 documents (bm25)"]
+
+    def test_a_given_tokenizer_skips_the_model_tokenizer(self, corpus: Path) -> None:
+        messages: list[str] = []
+        client, _ = fake_client([])
+        build_pipeline(
+            BM25,
+            corpus,
+            client,
+            cache_dir=corpus.parent / "c",
+            progress=messages.append,
+            tokenizer=RegexTokenizer(),
+        )
+        assert messages == ["Indexing 2 chunks from 2 documents (bm25)"]
+
+
+class TestChunkCap:
+    def test_chunk_size_within_the_window_is_kept(self) -> None:
+        assert effective_chunk_config(BM25, 512) is BM25
+        assert effective_chunk_config(BM25, 600) is BM25
+        assert effective_chunk_config(BM25, None) is BM25
+
+    def test_chunk_size_above_the_window_is_lowered(self) -> None:
+        capped = effective_chunk_config(BM25.model_copy(update={"chunk_size": 1024}), 510)
+        assert capped.chunk_size == 510
+        assert capped.overlap == BM25.overlap
+
+    def test_overlap_must_fit_the_lowered_size(self) -> None:
+        config = PipelineConfig(chunk_size=1024, overlap=600)
+        with pytest.raises(ConfigError, match="overlap 600 must be smaller than 510"):
+            effective_chunk_config(config, 510)
+
+    def test_build_chunks_respects_the_cap(self, corpus: Path) -> None:
+        long_doc = corpus / "long.md"
+        long_doc.write_text("# Long\n\n" + "word " * 2000)
+        config = PipelineConfig(chunker="fixed", chunk_size=1024, overlap=0)
+        chunks = build_chunks(config, corpus, RegexTokenizer(), max_tokens=300)
+        assert max(chunk.token_count for chunk in chunks) == 300
 
 
 def test_cited_contexts_keeps_rank_order() -> None:

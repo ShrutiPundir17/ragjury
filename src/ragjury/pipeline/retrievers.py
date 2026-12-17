@@ -142,8 +142,8 @@ class BM25Retriever:
                 self._postings.setdefault(term, []).append((position, frequency))
         self._average_length = sum(self._lengths) / len(self._lengths) if self._lengths else 0.0
 
-    def score(self, query: str) -> dict[int, float]:
-        """Return the BM25 score of every chunk that shares a term with ``query``.
+    def _indexed_chunks(self) -> list[Chunk]:
+        """Return the indexed chunks.
 
         Raises:
             RetrievalError: If `index` has not been called.
@@ -151,7 +151,15 @@ class BM25Retriever:
         if self._chunks is None:
             msg = "BM25Retriever used before index()"
             raise RetrievalError(msg)
-        total = len(self._chunks)
+        return self._chunks
+
+    def score(self, query: str) -> dict[int, float]:
+        """Return the BM25 score of every chunk that shares a term with ``query``.
+
+        Raises:
+            RetrievalError: If `index` has not been called.
+        """
+        total = len(self._indexed_chunks())
         scores: dict[int, float] = {}
         for term in dict.fromkeys(tokenize(query)):
             postings = self._postings.get(term, [])
@@ -171,11 +179,11 @@ class BM25Retriever:
             RetrievalError: If `index` has not been called.
         """
         _check_top_k(top_k)
+        chunks = self._indexed_chunks()
         scores = self.score(query)
-        assert self._chunks is not None  # score() checked it
         order = sorted(scores, key=lambda position: (-scores[position], position))[:top_k]
         return [
-            RetrievedChunk(self._chunks[position], scores[position], rank)
+            RetrievedChunk(chunks[position], scores[position], rank)
             for rank, position in enumerate(order, start=1)
         ]
 

@@ -137,11 +137,28 @@ class TestFetchCorpus:
         with pytest.raises(CorpusError, match="cannot read the corpus archive"):
             fetch_corpus(source(), tmp_path, download=lambda url: b"not a tarball")
 
-    def test_archive_paths_cannot_escape(self, tmp_path: Path) -> None:
-        evil = {**FILES, "docs/en/docs/../../../../escape.md": "# Evil\n"}
-        fetch_corpus(source(), tmp_path / "root", download=lambda url: archive(evil))
-        assert not (tmp_path / "escape.md").exists()
-        assert all(p.resolve().is_relative_to(tmp_path / "root") for p in tmp_path.rglob("*.md"))
+    @pytest.mark.parametrize(
+        "member",
+        [
+            "docs/en/docs/../../../../escape.md",
+            "docs/en/docs/../../../../../../escape.md",
+            "docs/en/docs/tutorial/../../../../../escape.md",
+        ],
+    )
+    def test_archive_paths_cannot_escape(
+        self, tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, member: str
+    ) -> None:
+        # Nest the root deep enough that every ".." above still lands inside tmp_path,
+        # so an escaped file would be found by the search below.
+        root = tmp_path / "a" / "b" / "c" / "d" / "e" / "f" / "root"
+        evil = {**FILES, member: "# Evil\n"}
+        result = fetch_corpus(source(), root, download=lambda url: archive(evil))
+        clean = fetch_corpus(
+            source(), tmp_path_factory.mktemp("clean"), download=lambda url: archive(FILES)
+        )
+        assert result.documents == clean.documents
+        assert list(tmp_path.rglob("escape.md")) == []
+        assert all(p.resolve().is_relative_to(root) for p in tmp_path.rglob("*.md"))
 
 
 class TestSource:
