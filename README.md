@@ -67,6 +67,19 @@ and `data/golden/golden_set.jsonl` is rebuilt at once from the accepted question
 closed tab loses nothing. Accepted questions get stable ids `q001`, `q002`, …; a progress
 table shows how many of each type are accepted against the golden-set targets.
 
+## Validate the golden set
+
+```bash
+uv run ragjury golden validate              # the finished set: must hold the planned counts
+uv run ragjury golden validate --partial    # mid-review: skip the type-count check
+```
+
+It checks that every question is valid and reviewed, that ids are unique, that each gold
+passage sits at its stored position in the corpus, that no two questions are duplicates
+(same text, or embedding similarity above 0.92 with `bge-small`), and that the type counts
+match the plan (30 factual, 20 multi-hop, 12 comparison, 15 procedural, 8 numeric,
+10 unanswerable, 5 adversarial). It prints the file's SHA-256 and exits with 1 on any error.
+
 ## Development
 
 ```bash
