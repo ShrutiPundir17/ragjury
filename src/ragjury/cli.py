@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -18,7 +19,8 @@ from ragjury.datagen.generate import (
     write_rejections,
 )
 from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR, GOLDEN_TARGETS
-from ragjury.datagen.schema import write_questions
+from ragjury.datagen.schema import QUESTION_TYPES, read_questions, write_questions
+from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_subset
 from ragjury.datagen.validate import validate_golden_set
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, RAGJuryError
@@ -252,6 +254,33 @@ def golden_validate(
         )
         raise typer.Exit(1)
     typer.secho(f"Valid, with {len(report.warnings)} warning(s).", fg=typer.colors.GREEN)
+
+
+@golden_app.command("smoke")
+def golden_smoke(
+    path: Annotated[
+        Path, typer.Option("--path", help="Golden-set file to draw from.")
+    ] = DEFAULT_DATA_DIR / "golden_set.jsonl",
+    out: Annotated[
+        Path, typer.Option("--out", help="Smoke-subset file to write.")
+    ] = DEFAULT_DATA_DIR / "golden_smoke.jsonl",
+    size: Annotated[int, typer.Option("--size", help="Number of questions.")] = (
+        DEFAULT_SMOKE_SIZE
+    ),
+    seed: Annotated[int, typer.Option("--seed", help="Random seed.")] = DEFAULT_SMOKE_SEED,
+) -> None:
+    """Write the smoke subset: a seeded, type-stratified slice of the golden set for CI."""
+    try:
+        questions = read_questions(path)
+        subset = smoke_subset(questions, size=size, seed=seed)
+        write_questions(out, subset)
+    except RAGJuryError as error:
+        _fail(error)
+    counts = Counter(question.type for question in subset)
+    typer.echo(f"{out}: {len(subset)} of {len(questions)} questions (seed {seed})")
+    for kind in QUESTION_TYPES:
+        if counts[kind]:
+            typer.echo(f"  {kind:<13} {counts[kind]:>3}")
 
 
 @app.command()

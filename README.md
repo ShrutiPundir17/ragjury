@@ -80,6 +80,21 @@ passage sits at its stored position in the corpus, that no two questions are dup
 match the plan (30 factual, 20 multi-hop, 12 comparison, 15 procedural, 8 numeric,
 10 unanswerable, 5 adversarial). It prints the file's SHA-256 and exits with 1 on any error.
 
+## The golden set
+
+`data/golden/golden_set.jsonl` holds the frozen 100 questions: 85 reviewed from the drafted
+candidates (30 factual, 20 multi-hop, 12 comparison, 15 procedural, 8 numeric) plus 15
+written by hand in `handwritten.jsonl` (10 unanswerable, 5 adversarial with a false
+premise). `review_decisions.jsonl` records every review decision.
+
+```bash
+uv run ragjury golden smoke                       # 25 questions, stratified by type, seed 42
+cd data/golden && shasum -a 256 -c SHA256SUMS     # check the frozen files are unchanged
+```
+
+`golden_smoke.jsonl` is the 25-question subset that CI will run; the same golden set, size
+and seed always give the same subset.
+
 ## Development
 
 ```bash
