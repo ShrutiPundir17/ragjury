@@ -21,13 +21,15 @@ from ragjury.datagen.generate import (
 from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR, GOLDEN_TARGETS
 from ragjury.datagen.schema import QUESTION_TYPES, read_questions, write_questions
 from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_subset
-from ragjury.datagen.validate import validate_golden_set
+from ragjury.datagen.validate import file_sha256, validate_golden_set
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, RAGJuryError
 from ragjury.pipeline.base import DEFAULT_CACHE_DIR, build_chunks, build_pipeline
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
-from ragjury.pipeline.loaders import load_corpus
+from ragjury.pipeline.loaders import corpus_hash, load_corpus
 from ragjury.providers import LLMCache, LLMClient
+from ragjury.runner import DEFAULT_WORKERS, git_sha, run_eval
+from ragjury.store.db import DEFAULT_DB_PATH, RunStore
 
 app = typer.Typer(
     name="ragjury",
@@ -117,6 +119,87 @@ def ask(
         f"{' (cached)' if usage.cached else ''} · {config.generator_model}",
         dim=True,
     )
+
+
+@app.command()
+def run(
+    config_path: Annotated[
+        Path, typer.Option("--config", "-c", help="Pipeline config YAML.")
+    ] = Path("configs/pipelines/baseline.yaml"),
+    golden: Annotated[
+        Path, typer.Option("--golden", help="Golden-set file, e.g. golden_smoke.jsonl.")
+    ] = DEFAULT_DATA_DIR / "golden_set.jsonl",
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = (
+        DEFAULT_CORPUS_DIR
+    ),
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    workers: Annotated[
+        int, typer.Option("--workers", help="Questions answered at the same time.")
+    ] = DEFAULT_WORKERS,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Run a pipeline config over the golden set and store the run and its results."""
+    load_dotenv()
+    if not corpus.is_dir():
+        _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
+    store = RunStore(db)
+    try:
+        config = load_config(config_path)
+        questions = read_questions(golden)
+        documents = load_corpus(corpus)
+        with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
+            pipeline = build_pipeline(
+                config, corpus, client, cache_dir=cache_dir, progress=_progress
+            )
+            _progress(f"Running {len(questions)} questions with {workers} workers")
+            summary = run_eval(
+                pipeline,
+                config,
+                questions,
+                store,
+                dataset_path=golden,
+                dataset_hash=file_sha256(golden),
+                corpus_hash=corpus_hash(documents),
+                workers=workers,
+                commit=git_sha(),
+                progress=_count,
+            )
+    except (RAGJuryError, ValueError) as error:
+        _fail(error)
+    finally:
+        store.close()
+    stored = summary.run
+    typer.echo("")
+    typer.secho(f"Run {stored.id}: {stored.status}", bold=True)
+    typer.echo(
+        f"  {config.name} · config {stored.config_hash[:12]} · golden set"
+        f" {stored.dataset_hash[:12]} · {stored.duration_s or 0:,.0f} s"
+    )
+    if summary.retrieval is not None:
+        m = summary.retrieval
+        typer.echo(
+            f"  Retrieval@{m.k} over {summary.scored} questions: hit {m.hit:.3f} · recall"
+            f" {m.recall:.3f} · precision {m.precision:.3f} · MRR {m.reciprocal_rank:.3f}"
+            f" · nDCG {m.ndcg:.3f}"
+        )
+    unanswerable = sum(1 for q in questions if not q.answerable)
+    typer.echo(
+        f"  Refused {summary.refusals[False]} of {unanswerable} questions that should be"
+        f" declined, and {summary.refusals[True]} that the docs answer"
+    )
+    if summary.errors:
+        typer.secho(
+            f"  {summary.errors} question(s) failed; their errors are stored with the run.",
+            fg=typer.colors.YELLOW,
+        )
+    typer.echo(f"  Stored in {db}")
+
+
+def _count(done: int, total: int) -> None:
+    if done == total or done % 10 == 0:
+        _progress(f"{done}/{total} questions answered")
 
 
 corpus_app = typer.Typer(help="Download and inspect document corpora.", no_args_is_help=True)
