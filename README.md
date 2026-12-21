@@ -110,6 +110,23 @@ per question with retrieved chunk ids, answer, citations, refusal, latency and t
 question whose pipeline call fails is stored with its error and no scores; the run is then
 marked `partial`.
 
+## Judge the answers
+
+```bash
+uv run ragjury judge                 # judge the newest run with llama3.1:8b
+uv run ragjury run --judge           # answer and judge in one go
+```
+
+The LLM judge scores every answer on **faithfulness** (share of its claims that the
+retrieved passages support), **relevance** (1-3) and **correctness** against the reference
+answer (pass / partial / fail), and checks **refusals**: declining an unanswerable question
+is correct, answering it is a hallucination, and a false-premise question passes when the
+answer declines or corrects the premise. Each metric has a versioned prompt with a rubric
+and two worked examples, and asks for its reasoning before its score; every verdict is
+stored with that reasoning, the judge model and the prompt version. A reply that cannot be
+parsed is retried twice, then stored as a judge error with no score: never as 0. Use a
+judge model different from the generator (`--judge-model`) to limit self-preference bias.
+
 ## Development
 
 ```bash

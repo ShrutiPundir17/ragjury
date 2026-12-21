@@ -1,20 +1,45 @@
 """Open the run store and read or write runs and results.
 
-All writes go through one `RunStore`. The runner calls it from its main thread only, so
-SQLite never sees two writers.
+All writes go through one `RunStore`. The runner and the judge call it from their main
+thread only, so SQLite never sees two writers.
+
+Opening a database made by an older version adds any new nullable columns, so earlier
+runs stay readable as the schema grows.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import Engine, event
-from sqlmodel import Session, SQLModel, col, create_engine, select
+from sqlalchemy import Engine, event, text
+from sqlmodel import Session, SQLModel, col, create_engine, delete, select, update
 
-from ragjury.store.models import Result, Run
+from ragjury.store.models import Judgment, Result, Run
 
 DEFAULT_DB_PATH = Path("runs.db")
+
+
+@dataclass(frozen=True, slots=True)
+class JudgedRow:
+    """The judge's scores for one result and the verdicts behind them.
+
+    Attributes:
+        result_id: The judged result.
+        faithfulness: Supported-claim share, if judged.
+        relevance: 1-3, if judged.
+        correctness: ``pass``, ``partial`` or ``fail``, if judged.
+        refusal_correct: Refusal outcome for questions that should be declined.
+        judgments: One row per verdict, including errors.
+    """
+
+    result_id: int
+    faithfulness: float | None
+    relevance: int | None
+    correctness: str | None
+    refusal_correct: bool | None
+    judgments: Sequence[Judgment]
 
 
 class RunStore:
@@ -30,6 +55,7 @@ class RunStore:
         self.engine: Engine = create_engine(f"sqlite:///{path}")
         event.listen(self.engine, "connect", _enable_foreign_keys)
         SQLModel.metadata.create_all(self.engine)
+        _add_missing_columns(self.engine)
 
     def add_run(self, run: Run) -> None:
         """Insert a new run."""
@@ -79,6 +105,54 @@ class RunStore:
             query = select(Result).where(Result.run_id == run_id).order_by(col(Result.question_id))
             return session.exec(query).all()
 
+    def start_judging(self, run_id: str, judge_model: str) -> None:
+        """Clear a run's earlier judgments and scores and record the new judge model.
+
+        Raises:
+            KeyError: If the run does not exist.
+        """
+        with self._session() as session:
+            run = session.get(Run, run_id)
+            if run is None:
+                raise KeyError(run_id)
+            result_ids = select(Result.id).where(Result.run_id == run_id)
+            session.exec(delete(Judgment).where(col(Judgment.result_id).in_(result_ids)))
+            session.exec(
+                update(Result)
+                .where(col(Result.run_id) == run_id)
+                .values(faithfulness=None, relevance=None, correctness=None, refusal_correct=None)
+            )
+            run.judge_model = judge_model
+            session.add(run)
+            session.commit()
+
+    def save_judged(self, rows: Iterable[JudgedRow]) -> None:
+        """Store judge scores and their verdicts in one transaction.
+
+        Raises:
+            KeyError: If a result does not exist.
+        """
+        with self._session() as session:
+            for row in rows:
+                result = session.get(Result, row.result_id)
+                if result is None:
+                    raise KeyError(row.result_id)
+                result.faithfulness = row.faithfulness
+                result.relevance = row.relevance
+                result.correctness = row.correctness
+                result.refusal_correct = row.refusal_correct
+                session.add(result)
+                session.add_all(list(row.judgments))
+            session.commit()
+
+    def judgments(self, result_id: int) -> Sequence[Judgment]:
+        """Return a result's verdicts in the order they were stored."""
+        with self._session() as session:
+            query = (
+                select(Judgment).where(Judgment.result_id == result_id).order_by(col(Judgment.id))
+            )
+            return session.exec(query).all()
+
     def _session(self) -> Session:
         # Rows stay readable after their session closes: callers get plain values back.
         return Session(self.engine, expire_on_commit=False)
@@ -86,6 +160,21 @@ class RunStore:
     def close(self) -> None:
         """Release the database connections."""
         self.engine.dispose()
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Add model columns that an older database lacks; all new columns are nullable."""
+    with engine.begin() as connection:
+        for table in SQLModel.metadata.sorted_tables:
+            rows = connection.execute(text(f'PRAGMA table_info("{table.name}")')).all()
+            existing = {row[1] for row in rows}
+            for column in table.columns:
+                if column.name in existing:
+                    continue
+                kind = column.type.compile(dialect=engine.dialect)
+                connection.execute(
+                    text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}')
+                )
 
 
 def _enable_foreign_keys(connection: object, _record: object) -> None:
