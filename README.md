@@ -95,6 +95,21 @@ cd data/golden && shasum -a 256 -c SHA256SUMS     # check the frozen files are u
 `golden_smoke.jsonl` is the 25-question subset that CI will run; the same golden set, size
 and seed always give the same subset.
 
+## Run an evaluation
+
+```bash
+uv run ragjury run                                    # baseline config, all 100 questions
+uv run ragjury run --golden data/golden/golden_smoke.jsonl --workers 2   # quick 25-question run
+```
+
+Each run answers every golden question with the pipeline, in parallel (`--workers`, default
+4), scores retrieval with span overlap (hit, recall, precision, MRR and nDCG at the
+config's `top_k`) and stores everything in `runs.db` (SQLite, git-ignored): the run with
+its full config and hash, the golden-set and corpus hashes and the git commit, plus one row
+per question with retrieved chunk ids, answer, citations, refusal, latency and tokens. A
+question whose pipeline call fails is stored with its error and no scores; the run is then
+marked `partial`.
+
 ## Development
 
 ```bash

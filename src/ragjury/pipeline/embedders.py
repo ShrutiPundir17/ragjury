@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -126,6 +127,9 @@ class SentenceTransformerEmbedder:
         self.query_prefix = default_query if query_prefix is None else query_prefix
         self.document_prefix = default_document if document_prefix is None else document_prefix
         self._model: SentenceTransformer | None = None
+        # One forward pass at a time: Hugging Face fast tokenizers raise "Already borrowed"
+        # when one instance is used from several threads, as the runner's workers do.
+        self._lock = threading.Lock()
 
     @property
     def model_name(self) -> str:
@@ -148,18 +152,19 @@ class SentenceTransformerEmbedder:
         """
         if not texts:
             return np.empty((0, 0), dtype=np.float32)
-        model = self._load()
-        try:
-            vectors = model.encode(
-                list(texts),
-                batch_size=self.batch_size,
-                normalize_embeddings=True,
-                convert_to_numpy=True,
-                show_progress_bar=False,
-            )
-        except Exception as exc:  # the model can fail in many library-specific ways
-            msg = f"embedding model {self.model_name} failed to encode: {exc}"
-            raise ProviderError(msg) from exc
+        with self._lock:
+            model = self._load()
+            try:
+                vectors = model.encode(
+                    list(texts),
+                    batch_size=self.batch_size,
+                    normalize_embeddings=True,
+                    convert_to_numpy=True,
+                    show_progress_bar=False,
+                )
+            except Exception as exc:  # the model can fail in many library-specific ways
+                msg = f"embedding model {self.model_name} failed to encode: {exc}"
+                raise ProviderError(msg) from exc
         return np.asarray(vectors, dtype=np.float32)
 
     def _load(self) -> SentenceTransformer:
@@ -253,6 +258,8 @@ class ModelTokenizer:
 class EmbeddingCache:
     """Vectors stored in SQLite, keyed by (model, SHA-256 of the embedded text).
 
+    Safe to share between threads: one connection, used under a lock.
+
     Args:
         path: SQLite file; created with its folder if missing.
     """
@@ -260,7 +267,8 @@ class EmbeddingCache:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self._connection = sqlite3.connect(path)
+        self._lock = threading.Lock()
+        self._connection = sqlite3.connect(path, check_same_thread=False)
         self._connection.execute(
             "CREATE TABLE IF NOT EXISTS embeddings ("
             " model TEXT NOT NULL,"
@@ -280,18 +288,20 @@ class EmbeddingCache:
         """Return the cached vectors among ``hashes``, as 1-row arrays keyed by hash."""
         found: dict[str, Vectors] = {}
         unique = list(dict.fromkeys(hashes))
-        for offset in range(0, len(unique), 500):  # stay under SQLite's variable limit
-            batch = unique[offset : offset + 500]
-            placeholders = ",".join("?" * len(batch))
-            rows = self._connection.execute(
-                "SELECT text_hash, dimension, vector FROM embeddings"
-                f" WHERE model = ? AND text_hash IN ({placeholders})",
-                [model, *batch],
-            )
-            for text_hash, dimension, blob in rows:
-                vector = np.frombuffer(blob, dtype=np.float32)
-                if vector.size == dimension:
-                    found[text_hash] = vector.reshape(1, dimension)
+        rows: list[tuple[str, int, bytes]] = []
+        with self._lock:
+            for offset in range(0, len(unique), 500):  # stay under SQLite's variable limit
+                batch = unique[offset : offset + 500]
+                placeholders = ",".join("?" * len(batch))
+                rows += self._connection.execute(
+                    "SELECT text_hash, dimension, vector FROM embeddings"
+                    f" WHERE model = ? AND text_hash IN ({placeholders})",
+                    [model, *batch],
+                ).fetchall()
+        for text_hash, dimension, blob in rows:
+            vector = np.frombuffer(blob, dtype=np.float32)
+            if vector.size == dimension:
+                found[text_hash] = vector.reshape(1, dimension)
         return found
 
     def put_many(self, model: str, hashes: Sequence[str], vectors: Vectors) -> None:
@@ -303,24 +313,26 @@ class EmbeddingCache:
             (model, text_hash, int(vector.shape[0]), vector.astype(np.float32).tobytes())
             for text_hash, vector in zip(hashes, vectors, strict=True)
         ]
-        with self._connection:
+        with self._lock, self._connection:
             self._connection.executemany(
                 "INSERT OR REPLACE INTO embeddings VALUES (?, ?, ?, ?)", rows
             )
 
     def count(self, model: str | None = None) -> int:
         """Return the number of cached vectors, for one model or all."""
-        if model is None:
-            row = self._connection.execute("SELECT COUNT(*) FROM embeddings").fetchone()
-        else:
-            row = self._connection.execute(
-                "SELECT COUNT(*) FROM embeddings WHERE model = ?", (model,)
-            ).fetchone()
+        with self._lock:
+            if model is None:
+                row = self._connection.execute("SELECT COUNT(*) FROM embeddings").fetchone()
+            else:
+                row = self._connection.execute(
+                    "SELECT COUNT(*) FROM embeddings WHERE model = ?", (model,)
+                ).fetchone()
         return int(row[0])
 
     def close(self) -> None:
         """Close the database connection."""
-        self._connection.close()
+        with self._lock:
+            self._connection.close()
 
 
 class CachedEmbedder:
@@ -340,6 +352,7 @@ class CachedEmbedder:
         self.cache = cache
         self.hits = 0
         self.misses = 0
+        self._counts = threading.Lock()
 
     @property
     def model_name(self) -> str:
@@ -359,9 +372,10 @@ class CachedEmbedder:
             return np.empty((0, 0), dtype=np.float32)
         hashes = [EmbeddingCache.text_hash(text) for text in texts]
         found = self.cache.get_many(self.model_name, hashes)
-        self.hits += sum(1 for h in hashes if h in found)
         missing = {h: t for h, t in zip(hashes, texts, strict=True) if h not in found}
-        self.misses += len(missing)
+        with self._counts:
+            self.hits += sum(1 for h in hashes if h in found)
+            self.misses += len(missing)
         if missing:
             new = self.embedder.encode(list(missing.values()))
             self.cache.put_many(self.model_name, list(missing), new)
