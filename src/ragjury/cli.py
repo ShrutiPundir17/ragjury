@@ -23,13 +23,20 @@ from ragjury.datagen.schema import QUESTION_TYPES, read_questions, write_questio
 from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_subset
 from ragjury.datagen.validate import file_sha256, validate_golden_set
 from ragjury.env import load_dotenv
-from ragjury.exceptions import CorpusError, RAGJuryError
-from ragjury.pipeline.base import DEFAULT_CACHE_DIR, build_chunks, build_pipeline
+from ragjury.exceptions import CorpusError, DatasetError, RAGJuryError
+from ragjury.judge.judge import DEFAULT_JUDGE_MODEL, LLMJudge
+from ragjury.pipeline.base import (
+    DEFAULT_CACHE_DIR,
+    build_chunks,
+    build_pipeline,
+    pipeline_chunks,
+)
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.loaders import corpus_hash, load_corpus
 from ragjury.providers import LLMCache, LLMClient
-from ragjury.runner import DEFAULT_WORKERS, git_sha, run_eval
+from ragjury.runner import DEFAULT_WORKERS, JudgeSummary, git_sha, judge_run, run_eval
 from ragjury.store.db import DEFAULT_DB_PATH, RunStore
+from ragjury.store.models import Run
 
 app = typer.Typer(
     name="ragjury",
@@ -139,6 +146,13 @@ def run(
     cache_dir: Annotated[
         Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
     ] = DEFAULT_CACHE_DIR,
+    judge: Annotated[
+        bool, typer.Option("--judge/--no-judge", help="Score the answers with the LLM judge.")
+    ] = False,
+    judge_model: Annotated[
+        str,
+        typer.Option("--judge-model", help="Judge model; use a different one from the generator."),
+    ] = DEFAULT_JUDGE_MODEL,
 ) -> None:
     """Run a pipeline config over the golden set and store the run and its results."""
     load_dotenv()
@@ -195,6 +209,114 @@ def run(
             fg=typer.colors.YELLOW,
         )
     typer.echo(f"  Stored in {db}")
+    if judge:
+        typer.echo("")
+        _judge_and_report(db, stored.id, judge_model, corpus, workers, cache_dir)
+
+
+@app.command("judge")
+def judge_command(
+    run_id: Annotated[
+        str | None, typer.Argument(help="Run to judge; defaults to the newest run.")
+    ] = None,
+    judge_model: Annotated[
+        str,
+        typer.Option("--judge-model", help="Judge model; use a different one from the generator."),
+    ] = DEFAULT_JUDGE_MODEL,
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = (
+        DEFAULT_CORPUS_DIR
+    ),
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    workers: Annotated[
+        int, typer.Option("--workers", help="Answers judged at the same time.")
+    ] = DEFAULT_WORKERS,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Score a stored run's answers with the LLM judge (replaces earlier judgments)."""
+    if not db.is_file():
+        _fail(FileNotFoundError(f"no run store at {db}; run `ragjury run` first"))
+    store = RunStore(db)
+    try:
+        runs = store.list_runs()
+    finally:
+        store.close()
+    if run_id is None and not runs:
+        _fail(KeyError("the run store has no runs; run `ragjury run` first"))
+    _judge_and_report(db, run_id or runs[0].id, judge_model, corpus, workers, cache_dir)
+
+
+def _judge_and_report(
+    db: Path, run_id: str, judge_model: str, corpus: Path, workers: int, cache_dir: Path
+) -> None:
+    load_dotenv()
+    store = RunStore(db)
+    try:
+        run = store.get_run(run_id)
+        if run is None:
+            _fail(KeyError(f"no run {run_id} in {db}"))
+        chunk_texts = _run_chunk_texts(run, corpus)
+        questions = read_questions(Path(run.dataset_path))
+        _progress(f"Judging {run.id} with {judge_model}, {workers} at a time")
+        with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
+            summary = judge_run(
+                store,
+                run.id,
+                LLMJudge(client, judge_model),
+                questions,
+                chunk_texts,
+                workers=workers,
+                progress=_count_judged,
+            )
+    except (RAGJuryError, ValueError) as error:
+        _fail(error)
+    finally:
+        store.close()
+    _print_judge_summary(summary, judge_model)
+
+
+def _run_chunk_texts(run: Run, corpus: Path) -> dict[str, str]:
+    """Rebuild the chunk texts of a stored run, after checking its inputs are unchanged."""
+    golden = Path(run.dataset_path)
+    if not golden.is_file():
+        raise DatasetError(f"golden set {golden} of run {run.id} not found")
+    if file_sha256(golden) != run.dataset_hash:
+        raise DatasetError(f"{golden} changed since run {run.id}; judge a new run instead")
+    if not corpus.is_dir():
+        raise CorpusError(f"corpus folder {corpus} not found; run `make corpus` first")
+    if corpus_hash(load_corpus(corpus)) != run.corpus_hash:
+        raise CorpusError(f"the corpus in {corpus} changed since run {run.id}")
+    config = PipelineConfig.model_validate_json(run.config_json)
+    return {c.chunk_id: c.text for c in pipeline_chunks(config, corpus, progress=_progress)}
+
+
+def _print_judge_summary(summary: JudgeSummary, judge_model: str) -> None:
+    def show(value: float | None, digits: int = 3) -> str:
+        return "n/a" if value is None else f"{value:.{digits}f}"
+
+    typer.secho(f"Judged {summary.run.id} with {judge_model}", bold=True)
+    typer.echo(
+        f"  Faithfulness {show(summary.faithfulness)} · relevance {show(summary.relevance, 2)}/3"
+        f" · correctness pass rate {show(summary.correctness)}"
+    )
+    typer.echo(
+        f"  Refusal accuracy {show(summary.refusal_accuracy)} · false refusals"
+        f" {summary.false_refusals}"
+    )
+    retried = f", {summary.retried} needed a retry" if summary.retried else ""
+    typer.echo(f"  {summary.judged} answers judged{retried}")
+    if summary.judge_errors:
+        typer.secho(
+            f"  {summary.judge_errors} verdict(s) could not be reached; they have no score"
+            " and are stored as judge errors.",
+            fg=typer.colors.YELLOW,
+        )
+
+
+def _count_judged(done: int, total: int) -> None:
+    if done == total or done % 10 == 0:
+        _progress(f"{done}/{total} answers judged")
 
 
 def _count(done: int, total: int) -> None:

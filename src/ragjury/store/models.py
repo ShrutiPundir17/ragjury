@@ -3,9 +3,11 @@
 ``runs`` holds one row per evaluation run with everything needed to reproduce it: the
 full config and its hash, the hashes of the golden set and the corpus, and the git
 commit. ``results`` holds one row per question of a run. Retrieval scores are filled by
-the runner; the answer-quality columns (faithfulness, relevance, correctness) stay empty
-until the judge scores them. A missing score is ``NULL``, never 0, so a failure can never
-pass for a bad answer.
+the runner; the answer-quality columns (faithfulness, relevance, correctness,
+refusal_correct) stay empty until the judge scores them. ``judgments`` keeps every
+verdict behind those columns: the judge's reasoning, model and prompt version, or its
+error. A missing score is ``NULL``, never 0, so a failure can never pass for a bad
+answer.
 """
 
 from __future__ import annotations
@@ -80,6 +82,8 @@ class Result(SQLModel, table=True):
         faithfulness: Judge score, 0-1; set by the judge.
         relevance: Judge score, 1-3; set by the judge.
         correctness: Judge verdict, ``pass``, ``partial`` or ``fail``; set by the judge.
+        refusal_correct: For questions that should be declined, whether the answer
+            declined or corrected the false premise; set by the judge.
         latency_ms: Wall time of the answer.
         retrieval_ms: Part of it spent retrieving.
         generation_ms: Part of it spent generating.
@@ -109,6 +113,7 @@ class Result(SQLModel, table=True):
     faithfulness: float | None = None
     relevance: int | None = None
     correctness: str | None = None
+    refusal_correct: bool | None = None
     latency_ms: float | None = None
     retrieval_ms: float | None = None
     generation_ms: float | None = None
@@ -116,4 +121,40 @@ class Result(SQLModel, table=True):
     tokens_out: int | None = None
     cached: bool | None = None
     cost_usd_est: float | None = None
+    error: str | None = None
+
+
+class Judgment(SQLModel, table=True):
+    """One metric's verdict on one result.
+
+    Attributes:
+        id: Row id.
+        result_id: The judged result.
+        metric: ``faithfulness``, ``relevance``, ``correctness`` or ``refusal``.
+        score: Faithfulness 0-1, relevance 1-3 or refusal 1/0; ``NULL`` otherwise.
+        verdict: Correctness verdict, if any.
+        reasoning: The judge's explanation, or the rule that decided.
+        details: JSON with structured output, e.g. faithfulness claims.
+        judge_model: Model that judged, or ``rule``.
+        prompt_version: Judge prompt used, e.g. ``faithfulness_v1``, or ``rule``.
+        attempts: LLM calls made; above 1 means a reply had to be retried.
+        latency_ms: Time spent judging.
+        cached: Whether the accepted reply came from the LLM cache.
+        error: Why no verdict was reached; then the score is ``NULL``.
+    """
+
+    __tablename__ = "judgments"
+
+    id: int | None = Field(default=None, primary_key=True)
+    result_id: int = Field(foreign_key="results.id", index=True)
+    metric: str
+    score: float | None = None
+    verdict: str | None = None
+    reasoning: str = ""
+    details: str = "{}"
+    judge_model: str
+    prompt_version: str
+    attempts: int = 0
+    latency_ms: float | None = None
+    cached: bool | None = None
     error: str | None = None

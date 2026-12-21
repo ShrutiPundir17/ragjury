@@ -313,6 +313,7 @@ def test_git_sha(tmp_path: Path) -> None:
 DOC = "# CORS\n\nAdd CORSMiddleware to allow cross-origin requests.\n"
 
 
+@pytest.mark.usefixtures("offline_tokenizer")
 def test_cli_run_stores_and_prints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     corpus = tmp_path / "corpus"
     corpus.mkdir()

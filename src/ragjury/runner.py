@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import subprocess
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -22,11 +22,13 @@ from pathlib import Path
 
 from ragjury.config import PipelineConfig
 from ragjury.datagen.schema import GoldenQuestion
-from ragjury.exceptions import RAGJuryError
+from ragjury.exceptions import JudgeError, RAGJuryError
+from ragjury.judge.judge import RULE, LLMJudge, judge_answer, judgment_details
+from ragjury.metrics.refusal import refusal_accuracy
 from ragjury.metrics.retrieval import RetrievalScores, mean_scores, score_retrieval
 from ragjury.pipeline.base import Answer, Pipeline
-from ragjury.store.db import RunStore
-from ragjury.store.models import Result, Run
+from ragjury.store.db import JudgedRow, RunStore
+from ragjury.store.models import Judgment, Result, Run
 
 DEFAULT_WORKERS = 4
 WRITE_BATCH = 10
@@ -233,4 +235,200 @@ def summarize(
         scored=len(scored),
         refusals=refusals,
         errors=errors,
+    )
+
+
+@dataclass(frozen=True)
+class JudgeSummary:
+    """Mean judge scores of a run.
+
+    Attributes:
+        run: The judged run.
+        judged: Results judged (pipeline failures are skipped).
+        faithfulness: Mean supported-claim share over answers with a faithfulness score.
+        relevance: Mean relevance (1-3).
+        correctness: Pass rate over answerable questions with a verdict.
+        refusal_accuracy: Share of should-decline questions handled correctly.
+        false_refusals: Answerable questions that were declined.
+        judge_errors: Verdicts the judge could not reach; their scores are empty.
+        retried: Verdicts that needed more than one judge call.
+    """
+
+    run: Run
+    judged: int
+    faithfulness: float | None
+    relevance: float | None
+    correctness: float | None
+    refusal_accuracy: float | None
+    false_refusals: int
+    judge_errors: int
+    retried: int
+
+
+def judge_result(
+    judge: LLMJudge,
+    question: GoldenQuestion,
+    result: Result,
+    chunk_texts: Mapping[str, str],
+) -> JudgedRow:
+    """Judge one stored result against the chunk texts it was given."""
+    ids = json.loads(result.retrieved_ids)
+    missing = [chunk_id for chunk_id in ids if chunk_id not in chunk_texts]
+    if missing:
+        msg = f"retrieved chunks not in the corpus: {', '.join(missing[:3])}"
+        raise JudgeError(msg)
+    judged = judge_answer(
+        judge,
+        question,
+        result.answer or "",
+        bool(result.refused),
+        [f"[{chunk_id}]\n{chunk_texts[chunk_id]}" for chunk_id in ids],
+    )
+    result_id = _stored_id(result)
+    rows = [
+        Judgment(
+            result_id=result_id,
+            metric=j.metric,
+            score=j.score,
+            verdict=j.verdict,
+            reasoning=j.reasoning,
+            details=judgment_details(j),
+            judge_model=j.judge_model,
+            prompt_version=j.prompt_version,
+            attempts=j.attempts,
+            latency_ms=j.latency_ms,
+            cached=j.cached,
+            error=j.error,
+        )
+        for j in judged.judgments
+    ]
+    return JudgedRow(
+        result_id=result_id,
+        faithfulness=judged.faithfulness,
+        relevance=judged.relevance,
+        correctness=judged.correctness,
+        refusal_correct=judged.refusal_correct,
+        judgments=rows,
+    )
+
+
+def judge_run(
+    store: RunStore,
+    run_id: str,
+    judge: LLMJudge,
+    questions: Sequence[GoldenQuestion],
+    chunk_texts: Mapping[str, str],
+    *,
+    workers: int = DEFAULT_WORKERS,
+    progress: Callable[[int, int], None] | None = None,
+) -> JudgeSummary:
+    """Judge every answered result of a stored run and store the verdicts.
+
+    Earlier judgments of the run are replaced. Results whose pipeline call failed have no
+    answer and are skipped.
+
+    Args:
+        store: The run store.
+        run_id: Run to judge.
+        judge: The LLM judge.
+        questions: The run's golden questions (reference answers and types).
+        chunk_texts: Chunk id to text, for the passages each answer was given.
+        workers: Results judged at the same time.
+        progress: Called with (done, total) after each result.
+
+    Raises:
+        KeyError: If the run does not exist.
+        ValueError: If ``workers`` is below 1 or a result's question is missing.
+    """
+    if workers < 1:
+        msg = f"workers must be at least 1, got {workers}"
+        raise ValueError(msg)
+    run = store.get_run(run_id)
+    if run is None:
+        raise KeyError(run_id)
+    by_id = {question.id: question for question in questions}
+    results = [result for result in store.results(run_id) if result.error is None]
+    unknown = sorted({r.question_id for r in results} - by_id.keys())
+    if unknown:
+        msg = f"questions not in the golden set: {', '.join(unknown[:5])}"
+        raise ValueError(msg)
+    store.start_judging(run_id, judge.model)
+    rows: list[JudgedRow] = []
+    pending: list[JudgedRow] = []
+    try:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ragjury-judge") as pool:
+            futures = {
+                pool.submit(judge_result, judge, by_id[r.question_id], r, chunk_texts): r
+                for r in results
+            }
+            try:
+                for future in as_completed(futures):
+                    try:
+                        row = future.result()
+                    except RAGJuryError as error:
+                        row = _unjudged(futures[future], judge.model, error)
+                    rows.append(row)
+                    pending.append(row)
+                    if len(pending) >= WRITE_BATCH:
+                        store.save_judged(pending)
+                        pending = []
+                    if progress is not None:
+                        progress(len(rows), len(results))
+            except BaseException:
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
+    finally:
+        store.save_judged(pending)
+    return summarize_judgments(run, by_id, results, rows)
+
+
+def _unjudged(result: Result, judge_model: str, error: Exception) -> JudgedRow:
+    result_id = _stored_id(result)
+    failure = Judgment(
+        result_id=result_id,
+        metric="all",
+        judge_model=judge_model,
+        prompt_version=RULE,
+        error=f"{type(error).__name__}: {error}",
+    )
+    return JudgedRow(result_id, None, None, None, None, [failure])
+
+
+def _stored_id(result: Result) -> int:
+    if result.id is None:
+        msg = f"result {result.question_id} has not been stored"
+        raise ValueError(msg)
+    return result.id
+
+
+def summarize_judgments(
+    run: Run,
+    questions: Mapping[str, GoldenQuestion],
+    results: Sequence[Result],
+    rows: Sequence[JudgedRow],
+) -> JudgeSummary:
+    """Average a run's judge scores (a pure function)."""
+    by_result = {result.id: result for result in results}
+    faith = [row.faithfulness for row in rows if row.faithfulness is not None]
+    relevance = [row.relevance for row in rows if row.relevance is not None]
+    verdicts = [
+        row.correctness
+        for row in rows
+        if row.correctness is not None
+        and questions[by_result[row.result_id].question_id].answerable
+    ]
+    refusals = [row.refusal_correct for row in rows if row.refusal_correct is not None]
+    judgments = [judgment for row in rows for judgment in row.judgments]
+    return JudgeSummary(
+        run=run,
+        judged=len(rows),
+        faithfulness=sum(faith) / len(faith) if faith else None,
+        relevance=sum(relevance) / len(relevance) if relevance else None,
+        correctness=verdicts.count("pass") / len(verdicts) if verdicts else None,
+        refusal_accuracy=refusal_accuracy(refusals) if refusals else None,
+        false_refusals=sum(
+            1 for result in results if result.refused and questions[result.question_id].answerable
+        ),
+        judge_errors=sum(1 for judgment in judgments if judgment.error is not None),
+        retried=sum(1 for judgment in judgments if judgment.attempts > 1),
     )

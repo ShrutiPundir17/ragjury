@@ -175,6 +175,36 @@ def effective_chunk_config(config: PipelineConfig, max_tokens: int | None) -> Pi
     return config.model_copy(update={"chunk_size": max_tokens})
 
 
+def pipeline_chunks(
+    config: PipelineConfig,
+    corpus_dir: Path,
+    *,
+    tokenizer: Tokenizer | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> list[Chunk]:
+    """Return the chunks `build_pipeline` indexes for ``config``.
+
+    With no ``tokenizer`` it counts with the embedder's own tokenizer and caps chunks at
+    its window, exactly as `build_pipeline` does, so a stored run's chunk ids can be
+    turned back into their text.
+
+    Raises:
+        ConfigError: If ``overlap`` does not fit inside the capped chunk size.
+        CorpusError: If the corpus cannot be loaded.
+    """
+    report = progress or (lambda message: None)
+    max_tokens = None
+    if tokenizer is None:
+        model_tokenizer = ModelTokenizer(config.embedder)
+        tokenizer, max_tokens = model_tokenizer, model_tokenizer.window
+        if config.chunk_size > max_tokens:
+            report(
+                f"chunk_size {config.chunk_size} is above {config.embedder}'s window; "
+                f"chunks are capped at {max_tokens} tokens"
+            )
+    return build_chunks(config, corpus_dir, tokenizer, max_tokens=max_tokens)
+
+
 def build_pipeline(
     config: PipelineConfig,
     corpus_dir: Path,
@@ -208,16 +238,7 @@ def build_pipeline(
         msg = "rerankers are not implemented yet; set reranker: null"
         raise ConfigError(msg)
     report = progress or (lambda message: None)
-    max_tokens = None
-    if tokenizer is None:
-        model_tokenizer = ModelTokenizer(config.embedder)
-        tokenizer, max_tokens = model_tokenizer, model_tokenizer.window
-        if config.chunk_size > max_tokens:
-            report(
-                f"chunk_size {config.chunk_size} is above {config.embedder}'s window; "
-                f"chunks are capped at {max_tokens} tokens"
-            )
-    chunks = build_chunks(config, corpus_dir, tokenizer, max_tokens=max_tokens)
+    chunks = pipeline_chunks(config, corpus_dir, tokenizer=tokenizer, progress=report)
     documents = len({chunk.doc_id for chunk in chunks})
     report(f"Indexing {len(chunks)} chunks from {documents} documents ({config.retriever})")
     embedder = make_embedder(config, cache_path=cache_dir / "embeddings.sqlite")
