@@ -1,0 +1,15 @@
+# Deliberately weak pipeline: the baseline with top_k 1, so each answer sees one passage.
+# Used for judge calibration: it supplies likely-bad answers to label (plan, Phase 5).
+# Every run stores this config and its hash; see ragjury.config.PipelineConfig.
+name: weak-top1
+chunker: recursive
+chunk_size: 512
+overlap: 64
+embedder: BAAI/bge-small-en-v1.5
+retriever: dense
+top_k: 1
+reranker: null
+generator_model: qwen2.5:7b-instruct
+prompt_id: grounded_v2
+temperature: 0
+seed: 42

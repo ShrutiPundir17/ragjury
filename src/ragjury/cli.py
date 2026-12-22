@@ -18,6 +18,17 @@ from ragjury.datagen.generate import (
     rejection_summary,
     write_rejections,
 )
+from ragjury.datagen.labels import (
+    DEFAULT_LABELS_DIR,
+    DEFAULT_SEED,
+    DEFAULT_SET_SIZE,
+    DEFAULT_TUNING_COUNT,
+    DEFAULT_WEAK_COUNT,
+    LabelPaths,
+    candidates_from_run,
+    sample_calibration_set,
+    write_items,
+)
 from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR, GOLDEN_TARGETS
 from ragjury.datagen.schema import QUESTION_TYPES, read_questions, write_questions
 from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_subset
@@ -571,6 +582,73 @@ def golden_smoke(
             typer.echo(f"  {kind:<13} {counts[kind]:>3}")
 
 
+labels_app = typer.Typer(help="Human labels for judge calibration.", no_args_is_help=True)
+app.add_typer(labels_app, name="labels")
+
+
+@labels_app.command("sample")
+def labels_sample(
+    baseline: Annotated[str, typer.Option("--baseline", help="Run to draw most answers from.")],
+    weak: Annotated[
+        str, typer.Option("--weak", help="Run of a deliberately weak config (e.g. top_k 1).")
+    ],
+    size: Annotated[int, typer.Option("--size", help="Answers to label.")] = DEFAULT_SET_SIZE,
+    weak_count: Annotated[
+        int, typer.Option("--weak-count", help="How many come from the weak run.")
+    ] = DEFAULT_WEAK_COUNT,
+    tuning: Annotated[
+        int,
+        typer.Option("--tuning", help="How many go to the tuning split; the rest are held out."),
+    ] = DEFAULT_TUNING_COUNT,
+    seed: Annotated[int, typer.Option("--seed", help="Sampling seed.")] = DEFAULT_SEED,
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = (
+        DEFAULT_CORPUS_DIR
+    ),
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    out: Annotated[Path, typer.Option("--out", help="Labels folder.")] = DEFAULT_LABELS_DIR,
+    force: Annotated[
+        bool, typer.Option("--force", help="Replace an existing calibration set.")
+    ] = False,
+) -> None:
+    """Draw the answers to label from two stored runs into calibration_set.jsonl."""
+    paths = LabelPaths.in_dir(out)
+    if paths.calibration_set.exists() and not force:
+        _fail(
+            FileExistsError(
+                f"{paths.calibration_set} exists and labels may refer to it; "
+                "use --force to replace it"
+            )
+        )
+    if not db.is_file():
+        _fail(FileNotFoundError(f"no run store at {db}; run `ragjury run` first"))
+    store = RunStore(db)
+    try:
+        pools = []
+        for run_id in (baseline, weak):
+            run = store.get_run(run_id)
+            if run is None:
+                _fail(KeyError(f"no run {run_id} in {db}"))
+            questions = read_questions(Path(run.dataset_path))
+            pools.append(
+                candidates_from_run(store, run_id, questions, _run_chunk_texts(run, corpus))
+            )
+        items = sample_calibration_set(
+            pools[0], pools[1], size=size, weak_count=weak_count, tuning_count=tuning, seed=seed
+        )
+    except (RAGJuryError, ValueError, KeyError) as error:
+        _fail(error)
+    finally:
+        store.close()
+    write_items(paths.calibration_set, items)
+    by_type = Counter(item.question_type for item in items)
+    typer.echo(f"Wrote {len(items)} items to {paths.calibration_set}")
+    typer.echo("By type: " + ", ".join(f"{k} {by_type[k]}" for k in QUESTION_TYPES if by_type[k]))
+    for split in ("tuning", "heldout"):
+        of_split = [i for i in items if i.split == split]
+        weak_n = sum(i.source == "weak" for i in of_split)
+        typer.echo(f"{split}: {len(of_split)} ({weak_n} from the weak run)")
+
+
 @app.command()
 def dashboard(
     golden_dir: Annotated[
@@ -580,6 +658,9 @@ def dashboard(
     corpus: Annotated[
         Path, typer.Option("--corpus", help="Corpus folder, to show evidence in context.")
     ] = DEFAULT_CORPUS_DIR,
+    labels_dir: Annotated[
+        Path, typer.Option("--labels-dir", help="Folder with the calibration set and labels.")
+    ] = DEFAULT_LABELS_DIR,
     port: Annotated[int, typer.Option("--port", help="Port to serve on.")] = 8501,
 ) -> None:
     """Open the Streamlit dashboard in your browser."""
@@ -588,9 +669,10 @@ def dashboard(
         **os.environ,
         "RAGJURY_GOLDEN_DIR": str(golden_dir.resolve()),
         "RAGJURY_CORPUS_DIR": str(corpus.resolve()),
+        "RAGJURY_LABELS_DIR": str(labels_dir.resolve()),
     }
     command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
-    # Localhost only: the Review page writes files, so it must not be reachable from the
+    # Localhost only: the Review and Label pages write files, so it must not be reachable from the
     # network. Headless skips Streamlit's first-run email prompt, which blocks the terminal.
     command += ["--server.address", "localhost", "--server.port", str(port)]
     command += ["--server.headless", "true"]
