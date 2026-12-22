@@ -158,3 +158,32 @@ class Judgment(SQLModel, table=True):
     latency_ms: float | None = None
     cached: bool | None = None
     error: str | None = None
+
+
+class CrossCheck(SQLModel, table=True):
+    """One score from an outside evaluation tool, kept to cross-check the judge.
+
+    Kept apart from `Judgment`, so judging a run again never clears its cross-check.
+
+    Attributes:
+        id: Row id.
+        result_id: The scored result.
+        metric: ``faithfulness`` or ``context_recall``.
+        score: 0-1; ``NULL`` when the tool gave no score.
+        tool: The tool and its version, e.g. ``ragas 0.4.4``.
+        judge_model: The model the tool called.
+        latency_ms: Time spent scoring.
+        error: Why no score was reached; then the score is ``NULL``.
+    """
+
+    __tablename__ = "crosschecks"
+    __table_args__ = (UniqueConstraint("result_id", "metric"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    result_id: int = Field(foreign_key="results.id", index=True)
+    metric: str
+    score: float | None = None
+    tool: str
+    judge_model: str
+    latency_ms: float | None = None
+    error: str | None = None
