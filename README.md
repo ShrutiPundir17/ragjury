@@ -143,6 +143,29 @@ of answers within 0.2, Pearson and Spearman correlations, and the largest disagr
 A score RAGAS cannot produce is stored as an error, never as 0. Judging a run again does
 not clear its cross-check.
 
+## Label answers to calibrate the judge
+
+```bash
+uv run ragjury run --config configs/pipelines/weak_top1.yaml --golden data/golden/golden_smoke.jsonl
+uv run ragjury labels sample --baseline <baseline run id> --weak <weak run id>
+uv run ragjury dashboard              # then open the Label page
+```
+
+The judge is only trusted if it agrees with a person. `ragjury labels sample` draws 50
+answers into `data/labels/calibration_set.jsonl`: 35 from the baseline and 15 from a
+deliberately weak config (`top_k: 1`), each draw stratified by question type, with no
+question twice and refused answers left out (the judge scores those by rule). Each item is
+a self-contained snapshot (question, reference, answer and the exact passages), so labels
+never depend on the local `runs.db`. 20 items form the **tuning** split, used to improve the
+judge prompt; 30 are **held out**, used only for the final agreement.
+
+On the **Label** page you give each answer faithfulness (pass/fail), relevance (1-3) and
+correctness (pass/partial/fail), following the labelling guide shown on the page. The page
+never shows the judge's verdicts or which run an answer came from. Labels are appended to
+`data/labels/human_labels.jsonl` with your name and the time; a changed label is kept as
+history, and a **round** number supports re-labelling a sample later to measure your own
+consistency.
+
 ## Development
 
 ```bash

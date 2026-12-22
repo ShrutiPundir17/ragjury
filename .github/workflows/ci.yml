@@ -110,6 +110,8 @@ jobs:
               assert 'ragjury[ragas]' in str(error), error
           else:
               raise AssertionError('the core install should not include RAGAS')
+          from ragjury.dashboard.views.label import guide_text
+          assert guide_text().startswith('# Labelling guide'), 'labelling guide missing'
           print('package data OK')
           "
 
