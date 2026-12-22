@@ -42,6 +42,11 @@ def test_pearson_is_undefined_for_a_constant_side() -> None:
     assert spearman([0.5], [0.2]) is None
 
 
+def test_pearson_survives_tiny_values() -> None:
+    # Found by Hypothesis: sxx * syy underflowed to 0 and divided by zero.
+    assert pearson([0.0, 6.5e-147], [0.0, 1.0]) == pytest.approx(1.0)
+
+
 def test_spearman_uses_ranks_and_averages_ties() -> None:
     assert _ranks([10, 20, 20, 5]) == [2.0, 3.5, 3.5, 1.0]
     # Monotonic but not linear: rank correlation is perfect, Pearson is not.

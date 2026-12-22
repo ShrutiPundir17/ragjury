@@ -13,6 +13,7 @@ from ragjury.datagen.schema import GoldenQuestion, GoldSpan
 from ragjury.exceptions import ConfigError, JudgeError, ProviderError
 from ragjury.judge.judge import (
     JUDGE_METRICS,
+    MAX_REPLY_TOKENS,
     RULE,
     LLMJudge,
     MetricJudgment,
@@ -20,6 +21,7 @@ from ragjury.judge.judge import (
     judgment_details,
     load_judge_prompt,
 )
+from ragjury.judge.parsing import Claim, claim_key, supported_ratio
 from ragjury.metrics.refusal import false_refusal_rate, refusal_accuracy, refusal_correct
 from ragjury.providers.base import Completion, CompletionRequest
 from ragjury.providers.client import LLMClient
@@ -61,7 +63,9 @@ class JudgeProvider:
         "generator": "Use CORSMiddleware [cors.md#chunk_0].",
     }
 
-    def __init__(self, script: Mapping[str, Sequence[str | BaseException]] | None = None) -> None:
+    def __init__(
+        self, script: Mapping[str, Sequence[str | BaseException | Completion]] | None = None
+    ) -> None:
         self.script = {metric: list(replies) for metric, replies in (script or {}).items()}
         self.requests: list[CompletionRequest] = []
         self._lock = threading.Lock()
@@ -77,6 +81,8 @@ class JudgeProvider:
             reply = replies.pop(0) if replies else self.defaults[metric]
         if isinstance(reply, BaseException):
             raise reply
+        if isinstance(reply, Completion):
+            return reply
         return Completion(text=reply, provider=self.name, model=request.model, latency_ms=10.0)
 
     def close(self) -> None:
@@ -84,7 +90,7 @@ class JudgeProvider:
 
 
 def make_judge(
-    script: dict[str, Sequence[str | Exception]] | None = None, **kwargs: object
+    script: dict[str, Sequence[str | Exception | Completion]] | None = None, **kwargs: object
 ) -> tuple[LLMJudge, JudgeProvider]:
     provider = JudgeProvider(script)
     return LLMJudge(LLMClient({"ollama": provider}), "judge-model", **kwargs), provider  # type: ignore[arg-type]
@@ -326,3 +332,52 @@ def test_released_prompts_never_change(version: str, sha256: str) -> None:
     # Stored judgments name their prompt version; editing a released prompt would make
     # old and new scores look comparable when they are not. Add a _v2 file instead.
     assert load_judge_prompt(version).sha256 == sha256
+
+
+# --- runaway replies and repeated claims -----------------------------------------------
+
+
+def test_a_cut_off_reply_is_retried_with_a_note_and_never_parsed() -> None:
+    # A reply cut off at the cap can still hold a complete inner object (one claim);
+    # it must not be mistaken for the reply.
+    claim = '{"claim": "x", "supported": true}'
+    cut_off = Completion(
+        text='{"reasoning": "r", "claims": [' + ", ".join([claim] * 60),
+        provider="ollama",
+        model="judge-model",
+        latency_ms=10.0,
+        completion_tokens=MAX_REPLY_TOKENS,
+    )
+    judge, provider = make_judge({"faithfulness": [cut_off]})
+    judgment = judge.faithfulness("Q?", "answer", ["passage"])
+    assert judgment.attempts == 2 and judgment.score == pytest.approx(2 / 3)
+    retry = provider.calls("faithfulness")[1].prompt
+    assert "too long and was cut off" in retry and "stating each point once" in retry
+
+
+def test_replies_cut_off_every_time_are_a_judge_error() -> None:
+    cut_off = Completion(
+        text='{"reasoning": "r", "claims": [{"claim": "x", "supported": true}',
+        provider="ollama",
+        model="judge-model",
+        latency_ms=10.0,
+        completion_tokens=MAX_REPLY_TOKENS + 5,
+    )
+    judge, _ = make_judge({"faithfulness": [cut_off] * 3})
+    with pytest.raises(JudgeError, match="cut off at the 1024-token limit"):
+        judge.faithfulness("Q?", "answer", ["passage"])
+
+
+def test_repeated_claims_count_once() -> None:
+    claims = (
+        Claim("FastAPI uses Starlette.", True),
+        Claim("fastapi  uses starlette", True),  # same claim: case, spacing, full stop
+        Claim("It listens on port 9000", False),
+    )
+    assert supported_ratio(claims) == pytest.approx(1 / 2)
+    assert claim_key(" A  b. ") == "a b"
+
+
+def test_a_repeated_claim_is_supported_only_if_every_copy_is() -> None:
+    claims = (Claim("x", True), Claim("X.", False), Claim("y", True))
+    assert supported_ratio(claims) == pytest.approx(1 / 2)

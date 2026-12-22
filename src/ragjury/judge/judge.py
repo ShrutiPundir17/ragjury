@@ -53,6 +53,13 @@ JudgeMetric = Literal["faithfulness", "relevance", "correctness"]
 JUDGE_METRICS: tuple[JudgeMetric, ...] = ("faithfulness", "relevance", "correctness")
 DEFAULT_JUDGE_MODEL = "llama3.1:8b"
 DEFAULT_MAX_ATTEMPTS = 3
+DEFAULT_PROMPT_VERSIONS: dict[JudgeMetric, str] = {
+    "faithfulness": "faithfulness_v1",
+    "relevance": "relevance_v1",
+    "correctness": "correctness_v1",
+}
+MAX_REPLY_TOKENS = 1024
+"""A reply this long was cut off by the cap: its JSON is incomplete."""
 RULE = "rule"
 """``judge_model`` and ``prompt_version`` of verdicts decided by a rule, not an LLM."""
 
@@ -172,7 +179,7 @@ class LLMJudge:
         if max_attempts < 1:
             msg = "max_attempts must be at least 1"
             raise ValueError(msg)
-        versions = {metric: f"{metric}_v1" for metric in JUDGE_METRICS}
+        versions = dict(DEFAULT_PROMPT_VERSIONS)
         versions.update(prompt_versions or {})
         self.prompts = {metric: load_judge_prompt(versions[metric]) for metric in JUDGE_METRICS}
         for metric, prompt in self.prompts.items():
@@ -260,10 +267,20 @@ class LLMJudge:
                 system=system,
                 temperature=0.0,
                 seed=self.seed,
-                max_tokens=1024,
+                max_tokens=MAX_REPLY_TOKENS,
                 json_mode=True,
             )
             latency += completion.latency_ms
+            if completion.completion_tokens >= MAX_REPLY_TOKENS:
+                # Checked first: a cut-off reply can still contain a complete inner object
+                # (one claim), which would otherwise be mistaken for the whole reply.
+                problem = f"the reply was cut off at the {MAX_REPLY_TOKENS}-token limit"
+                message = (
+                    f"{user}\n\nYour previous reply was too long and was cut off: it repeated "
+                    "itself. Reply again with only the JSON object described above, stating "
+                    "each point once."
+                )
+                continue
             try:
                 parsed = parse(extract_json_object(completion.text))
                 judgment = build(parsed)
