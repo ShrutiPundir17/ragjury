@@ -4,8 +4,8 @@
 help:  ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-install:  ## Install dependencies and the git hooks
-	uv sync
+install:  ## Install dependencies, the optional extras and the git hooks
+	uv sync --all-extras
 	uv run pre-commit install
 
 corpus:  ## Download the pinned FastAPI docs into data/corpus/fastapi

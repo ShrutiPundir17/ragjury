@@ -127,6 +127,22 @@ stored with that reasoning, the judge model and the prompt version. A reply that
 parsed is retried twice, then stored as a judge error with no score: never as 0. Use a
 judge model different from the generator (`--judge-model`) to limit self-preference bias.
 
+## Cross-check the judge with RAGAS
+
+```bash
+uv sync --extra ragas                # or: pip install 'ragjury[ragas]'
+uv run ragjury crosscheck            # the newest run, on the same local llama3.1:8b
+```
+
+RAGAS is an optional extra, so the core install stays small. `ragjury crosscheck` scores a
+run with RAGAS **faithfulness** and **context recall** through Ollama's OpenAI-compatible
+endpoint (no API key, no paid service, RAGAS telemetry switched off), stores the scores in
+a `crosschecks` table and compares them with RAGJury's own: the judge's faithfulness, and
+span-overlap Recall@k. It prints each metric's means, mean absolute difference, the share
+of answers within 0.2, Pearson and Spearman correlations, and the largest disagreements.
+A score RAGAS cannot produce is stored as an error, never as 0. Judging a run again does
+not clear its cross-check.
+
 ## Development
 
 ```bash

@@ -45,8 +45,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
-      - name: Install dependencies
-        run: uv sync
+      - name: Install dependencies (with the optional RAGAS extra)
+        run: uv sync --all-extras
       - name: Type-check (mypy --strict)
         run: uv run --no-sync mypy
 
@@ -66,8 +66,8 @@ jobs:
         with:
           enable-cache: true
           python-version: ${{ matrix.python }}
-      - name: Install dependencies
-        run: uv sync
+      - name: Install dependencies (with the optional RAGAS extra)
+        run: uv sync --all-extras
       - name: Unit tests with coverage
         run: uv run --no-sync pytest --cov --cov-report=term-missing
 
@@ -95,12 +95,21 @@ jobs:
         run: |
           /tmp/clean/bin/ragjury --version
           /tmp/clean/bin/ragjury ask --help > /dev/null
+          /tmp/clean/bin/ragjury crosscheck --help > /dev/null
           /tmp/clean/bin/python -c "
           from ragjury.pipeline.generators import available_prompts, load_prompt
           assert {'grounded_v1', 'grounded_v2'} <= set(available_prompts()), available_prompts()
           load_prompt('grounded_v2')
           import ragjury, pathlib
           assert (pathlib.Path(ragjury.__file__).parent / 'py.typed').exists()
+          from ragjury.exceptions import ConfigError
+          from ragjury.judge.ragas_adapter import OllamaRagasScorer
+          try:
+              OllamaRagasScorer('llama3.1:8b')
+          except ConfigError as error:
+              assert 'ragjury[ragas]' in str(error), error
+          else:
+              raise AssertionError('the core install should not include RAGAS')
           print('package data OK')
           "
 

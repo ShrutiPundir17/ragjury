@@ -32,6 +32,12 @@ dependencies = [
 [project.scripts]
 ragjury = "ragjury.cli:app"
 
+[project.optional-dependencies]
+ragas = [
+    "openai>=1.40",
+    "ragas>=0.4.4,<0.5",
+]
+
 [dependency-groups]
 dev = [
     "hypothesis>=6.100",

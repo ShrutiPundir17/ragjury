@@ -16,7 +16,7 @@ from pathlib import Path
 from sqlalchemy import Engine, event, text
 from sqlmodel import Session, SQLModel, col, create_engine, delete, select, update
 
-from ragjury.store.models import Judgment, Result, Run
+from ragjury.store.models import CrossCheck, Judgment, Result, Run
 
 DEFAULT_DB_PATH = Path("runs.db")
 
@@ -150,6 +150,43 @@ class RunStore:
         with self._session() as session:
             query = (
                 select(Judgment).where(Judgment.result_id == result_id).order_by(col(Judgment.id))
+            )
+            return session.exec(query).all()
+
+    def start_crosscheck(self, run_id: str) -> None:
+        """Clear a run's earlier cross-check scores.
+
+        Raises:
+            KeyError: If the run does not exist.
+        """
+        with self._session() as session:
+            if session.get(Run, run_id) is None:
+                raise KeyError(run_id)
+            result_ids = select(Result.id).where(Result.run_id == run_id)
+            session.exec(delete(CrossCheck).where(col(CrossCheck.result_id).in_(result_ids)))
+            session.commit()
+
+    def save_crosschecks(self, rows: Iterable[CrossCheck]) -> None:
+        """Store cross-check scores in one transaction.
+
+        Raises:
+            KeyError: If a row's result does not exist.
+        """
+        with self._session() as session:
+            for row in rows:
+                if session.get(Result, row.result_id) is None:
+                    raise KeyError(row.result_id)
+                session.add(row)
+            session.commit()
+
+    def crosschecks(self, run_id: str) -> Sequence[CrossCheck]:
+        """Return a run's cross-check scores, ordered by result and metric."""
+        with self._session() as session:
+            query = (
+                select(CrossCheck)
+                .join(Result, col(Result.id) == col(CrossCheck.result_id))
+                .where(Result.run_id == run_id)
+                .order_by(col(CrossCheck.result_id), col(CrossCheck.metric))
             )
             return session.exec(query).all()
 

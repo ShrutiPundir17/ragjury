@@ -25,6 +25,13 @@ from ragjury.datagen.validate import file_sha256, validate_golden_set
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, DatasetError, RAGJuryError
 from ragjury.judge.judge import DEFAULT_JUDGE_MODEL, LLMJudge
+from ragjury.judge.ragas_adapter import (
+    AGREEMENT_TOLERANCE,
+    DEFAULT_OLLAMA_OPENAI_URL,
+    CrossCheckReport,
+    OllamaRagasScorer,
+    cross_check_run,
+)
 from ragjury.pipeline.base import (
     DEFAULT_CACHE_DIR,
     build_chunks,
@@ -276,6 +283,77 @@ def _judge_and_report(
     _print_judge_summary(summary, judge_model)
 
 
+@app.command("crosscheck")
+def crosscheck_command(
+    run_id: Annotated[
+        str | None, typer.Argument(help="Run to cross-check; defaults to the newest run.")
+    ] = None,
+    judge_model: Annotated[
+        str,
+        typer.Option("--judge-model", help="Model RAGAS calls; use the judge's model."),
+    ] = DEFAULT_JUDGE_MODEL,
+    base_url: Annotated[
+        str, typer.Option("--base-url", help="Ollama's OpenAI-compatible endpoint.")
+    ] = DEFAULT_OLLAMA_OPENAI_URL,
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = (
+        DEFAULT_CORPUS_DIR
+    ),
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    workers: Annotated[
+        int, typer.Option("--workers", help="Scores computed at the same time.")
+    ] = DEFAULT_WORKERS,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Cross-check a judged run with RAGAS faithfulness and context recall (needs ragas extra)."""
+    if not db.is_file():
+        _fail(FileNotFoundError(f"no run store at {db}; run `ragjury run` first"))
+    store = RunStore(db)
+    try:
+        runs = store.list_runs()
+        if run_id is None and not runs:
+            _fail(KeyError("the run store has no runs; run `ragjury run` first"))
+        run = store.get_run(run_id or runs[0].id)
+        if run is None:
+            _fail(KeyError(f"no run {run_id} in {db}"))
+        chunk_texts = _run_chunk_texts(run, corpus)
+        questions = read_questions(Path(run.dataset_path))
+        scorer = OllamaRagasScorer(judge_model, base_url=base_url, cache_dir=cache_dir / "ragas")
+        _progress(f"Cross-checking {run.id} with {scorer.tool} on {judge_model}")
+        report = cross_check_run(
+            store, run.id, scorer, questions, chunk_texts, workers=workers, progress=_count_scored
+        )
+    except (RAGJuryError, ValueError) as error:
+        _fail(error)
+    finally:
+        store.close()
+    _print_crosscheck(report)
+
+
+def _print_crosscheck(report: CrossCheckReport) -> None:
+    def number(value: float | None) -> str:
+        return "n/a" if value is None else f"{value:.3f}"
+
+    typer.echo(f"Cross-checked {report.run_id} with {report.tool} on {report.judge_model}")
+    for c in report.comparisons:
+        typer.echo(
+            f"{c.metric}: RAGAS {c.ragas_mean:.3f} vs {c.ours} {c.ours_mean:.3f} (n={c.n})"
+            f" · mean |diff| {c.mean_abs_diff:.3f}"
+            f" · within {AGREEMENT_TOLERANCE:g}: {c.within_tolerance:.0%}"
+            f" · Pearson {number(c.pearson)} · Spearman {number(c.spearman)}"
+        )
+        for question_id, ours, ragas in c.disagreements:
+            typer.echo(f"  {question_id}: ours {ours:.2f}, RAGAS {ragas:.2f}")
+    if not report.comparisons:
+        typer.echo("No result has both a RAGAS score and a RAGJury score to compare.")
+    if report.errors:
+        typer.secho(
+            f"{report.errors} RAGAS scores failed; they are stored as errors, not as 0",
+            fg=typer.colors.YELLOW,
+        )
+
+
 def _run_chunk_texts(run: Run, corpus: Path) -> dict[str, str]:
     """Rebuild the chunk texts of a stored run, after checking its inputs are unchanged."""
     golden = Path(run.dataset_path)
@@ -317,6 +395,11 @@ def _print_judge_summary(summary: JudgeSummary, judge_model: str) -> None:
 def _count_judged(done: int, total: int) -> None:
     if done == total or done % 10 == 0:
         _progress(f"{done}/{total} answers judged")
+
+
+def _count_scored(done: int, total: int) -> None:
+    if done == total or done % 10 == 0:
+        _progress(f"{done}/{total} RAGAS scores")
 
 
 def _count(done: int, total: int) -> None:
