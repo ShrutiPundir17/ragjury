@@ -61,9 +61,11 @@ def pearson(xs: Sequence[float], ys: Sequence[float]) -> float | None:
     dy = [y - mean_y for y in ys]
     sxx = sum(d * d for d in dx)
     syy = sum(d * d for d in dy)
-    if sxx == 0 or syy == 0:
+    # Square roots taken apart: sxx * syy can underflow to 0 for tiny but distinct values.
+    denominator = math.sqrt(sxx) * math.sqrt(syy)
+    if denominator == 0:
         return None
-    r = sum(a * b for a, b in zip(dx, dy, strict=True)) / math.sqrt(sxx * syy)
+    r = sum(a * b for a, b in zip(dx, dy, strict=True)) / denominator
     return max(-1.0, min(1.0, r))
 
 

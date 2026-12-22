@@ -100,13 +100,26 @@ def parse_faithfulness(data: dict[str, Any]) -> tuple[str, tuple[Claim, ...]]:
 def supported_ratio(claims: tuple[Claim, ...]) -> float:
     """Return the share of supported claims (the faithfulness score).
 
+    A claim listed more than once counts once: repeats would otherwise weigh it more.
+    Claims match when equal after ignoring case, spacing and a final full stop; a claim
+    counts as supported only if every copy of it is.
+
     Raises:
         ValueError: If there are no claims; an answer with no claims has no score.
     """
     if not claims:
         msg = "faithfulness needs at least one claim"
         raise ValueError(msg)
-    return sum(claim.supported for claim in claims) / len(claims)
+    verdicts: dict[str, bool] = {}
+    for claim in claims:
+        key = claim_key(claim.claim)
+        verdicts[key] = verdicts.get(key, True) and claim.supported
+    return sum(verdicts.values()) / len(verdicts)
+
+
+def claim_key(text: str) -> str:
+    """Return the form two claims are compared in: lower case, single spaces, no final '.'."""
+    return " ".join(text.casefold().split()).rstrip(".")
 
 
 def parse_relevance(data: dict[str, Any]) -> tuple[str, int]:
