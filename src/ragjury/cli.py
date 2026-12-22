@@ -1,5 +1,7 @@
 """Command-line interface: the `ragjury` command."""
 
+import dataclasses
+import json
 import os
 import subprocess
 import sys
@@ -10,6 +12,14 @@ from typing import Annotated, NoReturn
 import typer
 
 from ragjury import __version__
+from ragjury.analysis.calibration import (
+    DEFAULT_FAITHFULNESS_CUTOFF,
+    CalibrationReport,
+    SplitChoice,
+    calibrate,
+    in_split,
+    judge_items,
+)
 from ragjury.config import PipelineConfig, load_config
 from ragjury.corpus import fetch_corpus, load_source
 from ragjury.datagen.generate import (
@@ -24,8 +34,10 @@ from ragjury.datagen.labels import (
     DEFAULT_SET_SIZE,
     DEFAULT_TUNING_COUNT,
     DEFAULT_WEAK_COUNT,
+    LabelLog,
     LabelPaths,
     candidates_from_run,
+    read_items,
     sample_calibration_set,
     write_items,
 )
@@ -35,7 +47,12 @@ from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_
 from ragjury.datagen.validate import file_sha256, validate_golden_set
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, DatasetError, RAGJuryError
-from ragjury.judge.judge import DEFAULT_JUDGE_MODEL, LLMJudge
+from ragjury.judge.judge import (
+    DEFAULT_JUDGE_MODEL,
+    DEFAULT_PROMPT_VERSIONS,
+    JUDGE_METRICS,
+    LLMJudge,
+)
 from ragjury.judge.ragas_adapter import (
     AGREEMENT_TOLERANCE,
     DEFAULT_OLLAMA_OPENAI_URL,
@@ -647,6 +664,126 @@ def labels_sample(
         of_split = [i for i in items if i.split == split]
         weak_n = sum(i.source == "weak" for i in of_split)
         typer.echo(f"{split}: {len(of_split)} ({weak_n} from the weak run)")
+
+
+@app.command("calibrate")
+def calibrate_command(
+    split: Annotated[
+        str,
+        typer.Option(
+            "--split",
+            help="tuning (default: use while improving the judge), heldout (final result "
+            "only: never tune on it) or all.",
+        ),
+    ] = "tuning",
+    round_: Annotated[int, typer.Option("--round", help="Which labelling round to use.")] = 1,
+    judge_model: Annotated[
+        str, typer.Option("--judge-model", help="Judge model to calibrate.")
+    ] = DEFAULT_JUDGE_MODEL,
+    prompt: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--prompt", help="Judge prompt for a metric, e.g. faithfulness=faithfulness_v2."
+        ),
+    ] = None,
+    cutoff: Annotated[
+        float, typer.Option("--cutoff", help="Faithfulness score that counts as pass.")
+    ] = DEFAULT_FAITHFULNESS_CUTOFF,
+    labels_dir: Annotated[
+        Path, typer.Option("--labels-dir", help="Folder with the calibration set and labels.")
+    ] = DEFAULT_LABELS_DIR,
+    out: Annotated[
+        Path | None, typer.Option("--out", help="Also write the report as JSON here.")
+    ] = None,
+    workers: Annotated[
+        int, typer.Option("--workers", help="Items judged at the same time.")
+    ] = DEFAULT_WORKERS,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Measure how well the judge agrees with your labels (Cohen's kappa per metric)."""
+    if split not in ("tuning", "heldout", "all"):
+        _fail(ValueError(f"--split must be tuning, heldout or all, not {split!r}"))
+    chosen_split: SplitChoice = split  # type: ignore[assignment]
+    versions = dict(DEFAULT_PROMPT_VERSIONS)
+    for choice in prompt or []:
+        metric, _, version = choice.partition("=")
+        if metric not in JUDGE_METRICS or not version:
+            _fail(
+                ValueError(f"--prompt must look like faithfulness=faithfulness_v1, not {choice!r}")
+            )
+        versions[metric] = version
+    paths = LabelPaths.in_dir(labels_dir)
+    try:
+        items = read_items(paths.calibration_set)
+        labels = LabelLog.read(paths.labels).current(round_)
+    except RAGJuryError as error:
+        _fail(error)
+    chosen = [item for item in in_split(items, chosen_split) if item.id in labels]
+    if not chosen:
+        typer.echo(
+            f"No {split} item has a round {round_} label yet: label them on the dashboard's "
+            "Label page (ragjury dashboard)."
+        )
+        return
+    load_dotenv()
+    _progress(f"Judging {len(chosen)} labelled {split} items with {judge_model}")
+    try:
+        with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
+            judge = LLMJudge(client, judge_model, prompt_versions=versions)
+            verdicts = judge_items(judge, chosen, workers=workers, progress=_count_judged)
+        report = calibrate(
+            items, labels, verdicts, split=chosen_split, judge_model=judge_model,
+            prompt_versions=versions, cutoff=cutoff,
+        )  # fmt: skip
+    except (RAGJuryError, ValueError) as error:
+        _fail(error)
+    _print_calibration(report)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(dataclasses.asdict(report), indent=2) + "\n", "utf-8")
+        typer.echo(f"Report written to {out}")
+
+
+def _print_calibration(report: CalibrationReport) -> None:
+    who = ", ".join(report.labellers) or "nobody"
+    typer.echo(
+        f"Calibration on the {report.split} split: {report.labelled} of {report.items} items "
+        f"labelled (by {who})"
+    )
+    typer.echo(
+        f"Judge {report.judge_model} · prompts "
+        + ", ".join(report.prompt_versions.values())
+        + f" · faithfulness cut-off {report.cutoff:g}"
+    )
+    for m in report.metrics:
+        kappa = "n/a" if m.kappa is None else f"{m.kappa:.2f}"
+        agreement = "n/a" if m.agreement is None else f"{m.agreement:.0%}"
+        typer.echo(f"\n{m.metric}: kappa {kappa} · agreement {agreement} (n={m.n})")
+        cell = max(len(label) for label in m.labels) + 2
+        prefix = " " * len("  human " + max(m.labels, key=len) + " ")
+        typer.echo(prefix + "judge:".rjust(cell))
+        typer.echo(prefix + "".join(label.rjust(cell) for label in m.labels))
+        for label, row in zip(m.labels, m.matrix, strict=True):
+            name = label.ljust(max(len(x) for x in m.labels))
+            typer.echo(f"  human {name} " + "".join(str(count).rjust(cell) for count in row))
+        for d in m.disagreements:
+            score = "" if d.judge_score is None else f" ({d.judge_score:.2f})"
+            typer.echo(f"  {d.item_id} {d.question_id}: you {d.human}, judge {d.judge}{score}"
+                       f": {d.reasoning[:140]}")  # fmt: skip
+        if m.judge_errors:
+            typer.secho(
+                f"  {m.judge_errors} item(s) the judge could not score", fg=typer.colors.YELLOW
+            )
+    if report.unlabelled:
+        waiting = ", ".join(report.unlabelled[:10])
+        typer.echo(f"\n{len(report.unlabelled)} item(s) not labelled yet: {waiting}")
+    if report.split == "heldout":
+        typer.secho(
+            "\nHeld-out result: report it, but never tune the judge on these items.",
+            fg=typer.colors.YELLOW,
+        )
 
 
 @app.command()

@@ -166,6 +166,24 @@ never shows the judge's verdicts or which run an answer came from. Labels are ap
 history, and a **round** number supports re-labelling a sample later to measure your own
 consistency.
 
+## Measure how well the judge agrees with you
+
+```bash
+uv run ragjury calibrate                      # tuning split: use it to improve the prompts
+uv run ragjury calibrate --split heldout      # held-out split: the number you report
+uv run ragjury calibrate --prompt faithfulness=faithfulness_v1 --out report.json
+```
+
+`ragjury calibrate` judges every labelled item with the production judge (same prompts,
+same cache as `ragjury judge`) and compares its verdicts with your labels, per metric:
+Cohen's kappa, percent agreement, a confusion matrix (rows are you, columns the judge) and
+every disagreement with the judge's reasoning. Faithfulness is a ratio, so it is turned into
+pass/fail at a cut-off of 0.8 (`--cutoff`). Kappa is shown as `n/a` when one label covers
+every item, since agreement by chance is then 1. The tuning split is the default: tune the
+judge on it as much as you like, but never on the held-out items, or their kappa stops
+meaning anything. `--prompt` tries another prompt version for one metric, and `--out` writes
+the whole report as JSON.
+
 ## Development
 
 ```bash

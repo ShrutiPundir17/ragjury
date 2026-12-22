@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
 from string import Template
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 import yaml
 
@@ -46,7 +46,7 @@ from ragjury.judge.parsing import (
 from ragjury.metrics.refusal import refusal_correct
 
 if TYPE_CHECKING:
-    from ragjury.datagen.schema import GoldenQuestion
+    from ragjury.datagen.schema import QuestionType
     from ragjury.providers.client import LLMClient
 
 JudgeMetric = Literal["faithfulness", "relevance", "correctness"]
@@ -359,9 +359,33 @@ def _attempt(metric: str, call: Callable[[], MetricJudgment]) -> MetricJudgment:
         )
 
 
+class JudgedQuestion(Protocol):
+    """What `judge_answer` reads from a question; a `GoldenQuestion` has it all."""
+
+    @property
+    def question(self) -> str:
+        """The question text."""
+        ...
+
+    @property
+    def expected_answer(self) -> str:
+        """The reference answer."""
+        ...
+
+    @property
+    def answerable(self) -> bool:
+        """Whether the corpus answers it."""
+        ...
+
+    @property
+    def type(self) -> QuestionType:
+        """The question type."""
+        ...
+
+
 def judge_answer(
     judge: LLMJudge,
-    question: GoldenQuestion,
+    question: JudgedQuestion,
     answer: str,
     refused: bool,
     contexts: Sequence[str],
