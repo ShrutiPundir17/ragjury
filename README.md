@@ -143,6 +143,34 @@ of answers within 0.2, Pearson and Spearman correlations, and the largest disagr
 A score RAGAS cannot produce is stored as an error, never as 0. Judging a run again does
 not clear its cross-check.
 
+### What the cross-check found
+
+On the baseline run, with RAGAS 0.4.4 and the same local `llama3.1:8b` as RAGJury's judge,
+RAGAS barely agrees with RAGJury, and tracing its model calls shows why: both RAGAS metrics
+fail on this model.
+
+| Metric | RAGAS | RAGJury | Agreement |
+|---|---|---|---|
+| Faithfulness (76 answers) | mean 0.46; **24 answers scored exactly 0** | judge mean 0.94 | Pearson 0.06 |
+| Context recall (48 answers) | mean 0.84; 37 of 85 scores failed (reply cut off) | span Recall@5 0.86 | Spearman 0.01 |
+
+- **Faithfulness:** RAGAS first splits the answer into statements, which works, then asks
+  the model whether the passages support each one. There, `llama3.1:8b` answers "the
+  context does not mention…" even when the passage says it word for word. For q002 the
+  answer "In version 0.121.0, FastAPI added support for `Depends(scope="function")`" is
+  scored 0, though the first passage contains exactly that sentence; for q006 the answer
+  "`openapi_examples` since FastAPI `0.103.0`" is scored 0 too. It is not a truncated
+  prompt (the model sees all 3,337 tokens, and a 16k window gives the same verdict) nor
+  RAGAS's JSON formatting (the passages as plain text give the same verdict).
+- **Context recall:** the model lists the passages' own sentences as the reference's
+  statements and then credits them, so a reference the passages do not cover scores 2/3.
+  `tests/integration/test_ragas_real.py` keeps this as an expected failure, so a later
+  RAGAS or model that fixes it shows up. Long replies also hit the 1024-token cap and are
+  stored as errors.
+
+So RAGAS is not trusted as ground truth here: RAGJury's judge, on the same model, is
+calibrated against human labels instead (see below).
+
 ## Label answers to calibrate the judge
 
 ```bash
