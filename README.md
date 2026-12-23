@@ -233,6 +233,39 @@ judge on it as much as you like, but never on the held-out items, or their kappa
 meaning anything. `--prompt` tries another prompt version for one metric, and `--out` writes
 the whole report as JSON.
 
+### Final calibration result
+
+Measured once on the 30 held-out items, labelled by Shruti Pundir, with the default judge
+`phi4:14b` and the v1 prompts. The full report, with every disagreement and the judge's
+reasoning, is in [`docs/calibration/heldout-phi4.json`](docs/calibration/heldout-phi4.json).
+
+| Metric | Agreement | Cohen's kappa | Plan target |
+|---|---|---|---|
+| Faithfulness (pass/fail at 0.8) | 25/30 (83%) | 0.35 | not met |
+| Relevance (1–3) | 26/30 (87%) | 0.29 | not met |
+| Correctness (pass/partial/fail) | 26/30 (87%) | 0.46 | acceptable (0.4–0.6, documented) |
+
+The judge agrees with the human label on 83–87% of answers, but kappa stays low because the
+labels are lopsided: most baseline answers are good, so 25 of 30 are faithful and 26 of 30
+fully relevant. When one label dominates, two raters agree often by chance alone
+(about 74% for faithfulness here), and kappa only credits agreement beyond that. With 30
+items, each disagreement moves kappa a lot, so these numbers have wide uncertainty.
+
+What the disagreements show:
+
+- **The judge is lenient on faithfulness.** In 3 of the 5 faithfulness disagreements the human
+  found an unsupported claim and the judge passed it (c15, c18, c32), the same pattern as
+  c42 and c44 on the tuning split.
+- **Relevance is mostly a 2-versus-3 call**, except h013 (c43), where the judge misread the
+  question and scored an on-topic answer 1.
+- **Correctness errs towards pass.** All four disagreements are the judge giving pass where
+  the human gave partial or fail.
+
+So treat the judge's verdicts as a strong signal on clear failures and an optimistic one on
+borderline answers: a pass is less trustworthy than a fail. The held-out items were judged
+once and the judge was not changed afterwards. Improving it further needs more labelled
+failures to tune on, which the current tuning split (all faithful, all relevance 3) lacks.
+
 ## Development
 
 ```bash
