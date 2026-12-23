@@ -206,3 +206,22 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
 def test_entry_point_runs_with_both_pages(paths: LabelPaths) -> None:
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not app.exception
+
+
+def test_split_filter_shows_one_split(paths: LabelPaths) -> None:
+    app = _run()
+    app.radio(key="label_split").set_value("held out").run()
+    assert _question(app) == "Question 2 about `__main__`?"
+    assert _button(app, "◀ Previous").disabled
+    _button(app, "Next ▶").click().run()
+    assert _question(app) == "Question 3 about `__main__`?"
+    assert _button(app, "Next ▶").disabled  # c01 is tuning, so not in this queue
+
+    app.radio(key="label_split").set_value("tuning").run()
+    assert _question(app) == "Question 1 about `__main__`?"
+    app = _label(app, "pass", 3, "pass")
+    assert "every tuning item has a round 1 label" in app.success[-1].value
+    assert [label.item_id for label in LabelLog.read(paths.labels).history] == ["c01"]
+
+    app.radio(key="label_split").set_value("all").run()
+    assert _question(app) in {"Question 2 about `__main__`?", "Question 3 about `__main__`?"}
