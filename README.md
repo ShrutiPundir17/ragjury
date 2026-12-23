@@ -113,7 +113,7 @@ marked `partial`.
 ## Judge the answers
 
 ```bash
-uv run ragjury judge                 # judge the newest run with llama3.1:8b
+uv run ragjury judge                 # judge the newest run with phi4:14b
 uv run ragjury run --judge           # answer and judge in one go
 ```
 
@@ -127,11 +127,30 @@ stored with that reasoning, the judge model and the prompt version. A reply that
 parsed is retried twice, then stored as a judge error with no score: never as 0. Use a
 judge model different from the generator (`--judge-model`) to limit self-preference bias.
 
+### Choosing the judge model
+
+The default judge is `phi4:14b` (Ollama, about 9 GB), chosen on the 20 **tuning** labels of
+the calibration set (see below) against the first judge, `llama3.1:8b`, both with the v1
+prompts:
+
+| | `llama3.1:8b` | `phi4:14b` |
+|---|---|---|
+| Agreement with human labels: faithfulness / relevance / correctness | 80% / 95% / 70% | 100% / 95% / 85% |
+| Correctness kappa | 0.38 | 0.55 |
+| Phase 4 fixture cases | 10 / 10 | 8 / 10 |
+
+`llama3.1:8b` flipped negations ("X does not make it more secure" checked as "X makes it
+more secure") and marked correct extra detail down as a contradiction; rewording its prompts
+fixed some cases and broke others. `phi4:14b` is more lenient on faithfulness and misses two
+fixture cases by being one level too strict; those cases stay as strict expected failures
+in `tests/integration/test_judge_real.py`, because the fixtures are right. It is about three
+times slower. The held-out labels were not used for this choice.
+
 ## Cross-check the judge with RAGAS
 
 ```bash
 uv sync --extra ragas                # or: pip install 'ragjury[ragas]'
-uv run ragjury crosscheck            # the newest run, on the same local llama3.1:8b
+uv run ragjury crosscheck            # the newest run, on the judge's local model
 ```
 
 RAGAS is an optional extra, so the core install stays small. `ragjury crosscheck` scores a
@@ -145,7 +164,8 @@ not clear its cross-check.
 
 ### What the cross-check found
 
-On the baseline run, with RAGAS 0.4.4 and the same local `llama3.1:8b` as RAGJury's judge,
+On the baseline run, with RAGAS 0.4.4 and the same local `llama3.1:8b` as RAGJury's judge at
+the time,
 RAGAS barely agrees with RAGJury, and tracing its model calls shows why: both RAGAS metrics
 fail on this model.
 

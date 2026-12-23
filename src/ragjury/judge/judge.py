@@ -51,7 +51,10 @@ if TYPE_CHECKING:
 
 JudgeMetric = Literal["faithfulness", "relevance", "correctness"]
 JUDGE_METRICS: tuple[JudgeMetric, ...] = ("faithfulness", "relevance", "correctness")
-DEFAULT_JUDGE_MODEL = "llama3.1:8b"
+# Chosen on the calibration tuning split: phi4:14b agreed with the human labels more often
+# than llama3.1:8b (correctness kappa 0.55 vs 0.38), from a different family than the
+# generator (qwen2.5). It misses 2 of the 10 Phase 4 fixture cases (see test_judge_real).
+DEFAULT_JUDGE_MODEL = "phi4:14b"
 DEFAULT_MAX_ATTEMPTS = 3
 DEFAULT_PROMPT_VERSIONS: dict[JudgeMetric, str] = {
     "faithfulness": "faithfulness_v1",

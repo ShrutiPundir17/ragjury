@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from ragjury import cli
 from ragjury.datagen.schema import write_questions
-from ragjury.judge.judge import LLMJudge
+from ragjury.judge.judge import DEFAULT_JUDGE_MODEL, LLMJudge
 from ragjury.providers.client import LLMClient
 from ragjury.runner import judge_run
 from ragjury.store.db import JudgedRow, RunStore
@@ -201,11 +201,11 @@ def test_cli_run_with_judge(project: Path) -> None:
     result = invoke(*RUN_ARGS, "--judge")
     assert result.exit_code == 0, result.output  # type: ignore[attr-defined]
     output = result.output  # type: ignore[attr-defined]
-    assert "Judged run-" in output and "with llama3.1:8b" in output
+    assert "Judged run-" in output and f"with {DEFAULT_JUDGE_MODEL}" in output
     assert "Faithfulness 0.667 · relevance 3.00/3 · correctness pass rate 1.000" in output
     assert "Refusal accuracy 1.000 · false refusals 0" in output
     [stored] = RunStore(project / "runs.db").list_runs()
-    assert stored.judge_model == "llama3.1:8b"
+    assert stored.judge_model == DEFAULT_JUDGE_MODEL
 
 
 def test_cli_judge_defaults_to_the_newest_run(project: Path) -> None:
