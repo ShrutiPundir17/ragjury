@@ -6,6 +6,9 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The default judge model is now `phi4:14b` instead of `llama3.1:8b`, chosen on the calibration tuning split: agreement with the human labels went from 80/95/70% to 100/95/85% (faithfulness/relevance/correctness) and correctness kappa from 0.38 to 0.55. `phi4:14b` misses 2 of the 10 Phase 4 fixture cases (`rel-2`, `corr-pass`, one level too strict); the fixtures are kept and the two cases are strict expected failures for that model. Reworded `llama3.1:8b` prompts (a negation rule, an extra-detail rule) were tried and dropped: each fixed some tuning cases and broke fixture cases. Judging is about three times slower. The held-out labels were not used.
+
 ### Documentation
 - README: what the baseline RAGAS cross-check found. With `llama3.1:8b`, RAGAS faithfulness scored 24 of 76 answers exactly 0, including answers quoting the passages word for word (q002, q006), because its verdict step answers "not mentioned"; neither prompt truncation nor its JSON formatting is the cause. RAGAS context recall credits the passages' own sentences and often hits the token cap.
 

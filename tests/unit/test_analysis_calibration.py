@@ -30,6 +30,7 @@ from ragjury.datagen.labels import (
     Passage,
     write_items,
 )
+from ragjury.judge.judge import DEFAULT_JUDGE_MODEL
 from ragjury.providers.client import LLMClient
 from tests.unit.test_judge import FAIL, JudgeProvider, make_judge
 
@@ -249,7 +250,10 @@ def test_cli_calibrate_tuning_by_default() -> None:
     output = result.output  # type: ignore[attr-defined]
     assert result.exit_code == 0, output  # type: ignore[attr-defined]
     assert "Calibration on the tuning split: 2 of 3 items labelled (by Shruti)" in output
-    assert "Judge llama3.1:8b · prompts faithfulness_v1, relevance_v1, correctness_v1" in output
+    assert (
+        f"Judge {DEFAULT_JUDGE_MODEL} · prompts faithfulness_v1, relevance_v1, correctness_v1"
+        in output
+    )
     # You always say pass, the judge always fail: chance-level agreement, so kappa 0.
     assert "faithfulness: kappa 0.00 · agreement 0% (n=2)" in output
     matrix = output.split("faithfulness: kappa")[1].splitlines()[1:5]
