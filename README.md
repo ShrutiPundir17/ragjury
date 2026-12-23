@@ -189,7 +189,8 @@ judge prompt; 30 are **held out**, used only for the final agreement.
 
 On the **Label** page you give each answer faithfulness (pass/fail), relevance (1-3) and
 correctness (pass/partial/fail), following the labelling guide shown on the page. The page
-never shows the judge's verdicts or which run an answer came from. Labels are appended to
+never shows the judge's verdicts or which run an answer came from. A **Split** filter in the sidebar
+shows only tuning or only held-out items, e.g. to finish the tuning split first. Labels are appended to
 `data/labels/human_labels.jsonl` with your name and the time; a changed label is kept as
 history, and a **round** number supports re-labelling a sample later to measure your own
 consistency.

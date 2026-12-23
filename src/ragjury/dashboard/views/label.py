@@ -35,6 +35,7 @@ _RELEVANCE: tuple[RelevanceLabel, ...] = get_args(RelevanceLabel)
 _CORRECTNESS: tuple[CorrectnessLabel, ...] = get_args(CorrectnessLabel)
 _RELEVANCE_TEXT = {3: "3: addresses it fully", 2: "2: partly", 1: "1: does not address it"}
 _SHOW = ("unlabelled", "labelled", "all")
+_SPLITS = {"all": None, "tuning": "tuning", "held out": "heldout"}
 
 
 def label_paths() -> LabelPaths:
@@ -72,12 +73,21 @@ def render() -> None:
     labeller = _sidebar_labeller()
     round_ = int(st.sidebar.number_input("Round", min_value=1, value=1, key="label_round"))
     show = st.sidebar.radio("Show", _SHOW, key="label_show")
+    split = _SPLITS[st.sidebar.radio("Split", tuple(_SPLITS), key="label_split")]
     done = log.current(round_)
     _progress(items, done, round_)
 
-    queue = [item for item in items if show == "all" or (item.id in done) == (show == "labelled")]
+    queue = [
+        item
+        for item in items
+        if (show == "all" or (item.id in done) == (show == "labelled"))
+        and (split is None or item.split == split)
+    ]
     if not queue:
-        st.success(f"Nothing to show: every item has a round {round_} label.")
+        scope = (
+            "every item" if split is None else f"every {split.replace('heldout', 'held-out')} item"
+        )
+        st.success(f"Nothing to show: {scope} has a round {round_} label.")
         return
     position = _navigate(len(queue))
     item = queue[position]
