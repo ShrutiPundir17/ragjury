@@ -6,6 +6,9 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+- README: what the baseline RAGAS cross-check found. With `llama3.1:8b`, RAGAS faithfulness scored 24 of 76 answers exactly 0, including answers quoting the passages word for word (q002, q006), because its verdict step answers "not mentioned"; neither prompt truncation nor its JSON formatting is the cause. RAGAS context recall credits the passages' own sentences and often hits the token cap.
+
 ### Fixed
 - The judge could loop on paraphrases of one claim until its reply hit the 1024-token cap (q054 in the baseline: three attempts, then a judge error). The cut-off JSON still held a complete inner object, a single `{"claim": …}`, which the parser took for the reply, so the error misleadingly said `"reasoning" must be a non-empty string`. A reply that reaches the cap is now recognised as cut off before parsing, and the retry asks for the JSON again with each point stated once; q054 now succeeds on the second attempt. Faithfulness also counts a claim listed more than once only once (after ignoring case, spacing and a final full stop), and such a claim counts as supported only if every copy is; one baseline reply had 10 claims of which 6 were distinct. The faithfulness prompt is unchanged (`faithfulness_v1`): a reworded `v2` broke 2 of the 10 fixture cases on `llama3.1:8b` and was dropped.
 - `pearson` divided by zero for tiny but distinct values (around 1e-147), where the product of the two variances underflowed to 0; found by Hypothesis.
