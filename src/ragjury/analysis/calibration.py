@@ -20,7 +20,8 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, TypeVar
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from ragjury.judge.judge import judge_answer
 
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from ragjury.judge.judge import LLMJudge
 
 DEFAULT_FAITHFULNESS_CUTOFF = 0.8
+DEFAULT_REPORTS_DIR = Path("docs/calibration")
 CalibratedMetric = Literal["faithfulness", "relevance", "correctness"]
 CALIBRATED_METRICS: tuple[CalibratedMetric, ...] = ("faithfulness", "relevance", "correctness")
 LABELS: dict[CalibratedMetric, tuple[str, ...]] = {
@@ -349,3 +351,48 @@ def _judge_label(metric: CalibratedMetric, verdict: JudgeVerdicts, cutoff: float
     if metric == "relevance":
         return None if verdict.relevance is None else str(verdict.relevance)
     return verdict.correctness
+
+
+def report_from_dict(data: Mapping[str, Any]) -> CalibrationReport:
+    """Rebuild a report saved with ``dataclasses.asdict`` (``ragjury calibrate --out``).
+
+    Raises:
+        ValueError: If ``data`` is not a calibration report.
+    """
+    try:
+        metrics = tuple(
+            MetricAgreement(
+                metric=m["metric"],
+                labels=tuple(str(label) for label in m["labels"]),
+                n=int(m["n"]),
+                kappa=None if m["kappa"] is None else float(m["kappa"]),
+                agreement=None if m["agreement"] is None else float(m["agreement"]),
+                matrix=tuple(tuple(int(c) for c in row) for row in m["matrix"]),
+                disagreements=tuple(
+                    Disagreement(
+                        item_id=str(d["item_id"]),
+                        question_id=str(d["question_id"]),
+                        human=str(d["human"]),
+                        judge=str(d["judge"]),
+                        judge_score=None if d["judge_score"] is None else float(d["judge_score"]),
+                        reasoning=str(d["reasoning"]),
+                    )
+                    for d in m["disagreements"]
+                ),
+                judge_errors=int(m["judge_errors"]),
+            )
+            for m in data["metrics"]
+        )
+        return CalibrationReport(
+            split=cast("SplitChoice", data["split"]),
+            items=int(data["items"]),
+            labelled=int(data["labelled"]),
+            unlabelled=tuple(str(i) for i in data["unlabelled"]),
+            labellers=tuple(str(n) for n in data["labellers"]),
+            judge_model=str(data["judge_model"]),
+            prompt_versions=dict(data["prompt_versions"]),
+            cutoff=float(data["cutoff"]),
+            metrics=metrics,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"not a calibration report: {error!r}") from error

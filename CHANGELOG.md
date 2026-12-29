@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Dashboard Judge page: kappa and agreement per metric, the confusion matrix as a heatmap, the disagreements with the judge's reasoning, and the bias test results, read from the saved reports in `docs/calibration/` (`ragjury dashboard --calibration-dir`). Files that are not reports are listed, not fatal. `report_from_dict` and `bias_report_from_dict` rebuild saved reports.
 - `ragjury bias`: position and length bias tests for the judge (`analysis/bias.py`). It judges each calibration item as it is, with its passages reversed and with a claim-free paragraph appended to its answer, and reports per metric how many verdicts changed, how many rose or fell, the mean change and each changed item. With `phi4:14b` on the 50 items: 2% of faithfulness verdicts change with passage order and 4–8% with padding, in both directions equally (mean change about 0), so no systematic bias but some instability on borderline answers. The report is in `docs/calibration/bias-phi4.json`.
 - The 50 human calibration labels (`data/labels/human_labels.jsonl`, 20 tuning and 30 held out, by one labeller) and the final held-out calibration report (`docs/calibration/heldout-phi4.json`), with `phi4:14b` and the v1 prompts: agreement 83/87/87% and Cohen's kappa 0.35/0.29/0.46 (faithfulness/relevance/correctness). README explains the low kappa (lopsided labels, 30 items) and the judge's known lenience on borderline answers.
 

@@ -181,7 +181,7 @@ def test_guide_ships_with_the_package() -> None:
 
 def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -> None:
     from ragjury.dashboard import app as dashboard
-    from ragjury.dashboard.views import label, review
+    from ragjury.dashboard.views import judge, label, review
 
     pages: list[tuple[object, str, str]] = []
     ran: list[bool] = []
@@ -199,7 +199,11 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(st, "navigation", lambda _pages: Navigation())
     monkeypatch.setattr(st, "set_page_config", lambda **_: None)
     dashboard.main()
-    assert pages == [(review.render, "Review", "review"), (label.render, "Label", "label")]
+    assert pages == [
+        (review.render, "Review", "review"),
+        (label.render, "Label", "label"),
+        (judge.render, "Judge", "judge"),
+    ]
     assert ran == [True]
 
 

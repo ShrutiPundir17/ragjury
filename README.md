@@ -303,6 +303,16 @@ irrelevant change flips 2–8% of verdicts, always on borderline answers (faithf
 or correctness partial). That is noise of the same size as the judge–human disagreements, so a
 single borderline verdict should not be trusted on its own; run-level averages are stable.
 
+## See it on the dashboard
+
+`ragjury dashboard` has a **Judge** page that shows the saved reports in `docs/calibration/`
+(change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
+matrix as a heatmap (rows are you, columns the judge), every disagreement with the judge's
+reasoning, and the bias test results with each changed verdict. It only reads the JSON
+reports written by `ragjury calibrate --out` and `ragjury bias --out`, so it opens
+instantly and never calls the judge. When the folder holds several calibration reports, it
+shows the held-out one first.
+
 ## Development
 
 ```bash
