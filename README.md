@@ -266,6 +266,43 @@ borderline answers: a pass is less trustworthy than a fail. The held-out items w
 once and the judge was not changed afterwards. Improving it further needs more labelled
 failures to tune on, which the current tuning split (all faithful, all relevance 3) lacks.
 
+## Test the judge for bias
+
+```bash
+uv run ragjury bias                     # all 50 calibration items
+uv run ragjury bias --out bias.json     # also write the report as JSON
+```
+
+`ragjury bias` judges every calibration item as it is and twice more, changed in a way that
+should not matter, through the same code path as calibration:
+
+- **Position:** the same passages in reverse order. Only faithfulness reads the passages, so
+  only faithfulness is compared.
+- **Length:** the answer with a closing paragraph that states no facts ("I hope this
+  explanation helps…"). Faithfulness and correctness should not move. Relevance may fairly
+  drop, since the rubric scores filler as 2, but should never rise.
+
+It reads no human labels, so running it on the held-out items leaks nothing.
+
+### What the bias tests found
+
+With `phi4:14b` on the 50 calibration items (full report:
+[`docs/calibration/bias-phi4.json`](docs/calibration/bias-phi4.json)):
+
+| Change | Metric | Verdicts changed | Up / down | Mean change |
+|---|---|---|---|---|
+| Passages reversed | Faithfulness | 1 of 50 (2%) | 1 / 1 | +0.006 |
+| Answer padded | Faithfulness | 4 of 50 (8%) | 2 / 2 | −0.007 |
+| Answer padded | Relevance | 2 of 50 (4%) | 0 / 2 | −0.040 |
+| Answer padded | Correctness | 2 of 50 (4%) | 1 / 1 | 0.000 |
+
+There is **no systematic position or length bias**: changes go both ways in equal numbers,
+the mean change is about zero, and padding never raised relevance. The judge never counted
+the padding itself as a claim. What the tests do show is **some instability**: an
+irrelevant change flips 2–8% of verdicts, always on borderline answers (faithfulness 0.5–0.75,
+or correctness partial). That is noise of the same size as the judge–human disagreements, so a
+single borderline verdict should not be trusted on its own; run-level averages are stable.
+
 ## Development
 
 ```bash

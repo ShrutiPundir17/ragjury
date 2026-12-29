@@ -12,6 +12,7 @@ from typing import Annotated, NoReturn
 import typer
 
 from ragjury import __version__
+from ragjury.analysis.bias import BiasReport, bias_tests
 from ragjury.analysis.calibration import (
     DEFAULT_FAITHFULNESS_CUTOFF,
     CalibrationReport,
@@ -784,6 +785,81 @@ def _print_calibration(report: CalibrationReport) -> None:
             "\nHeld-out result: report it, but never tune the judge on these items.",
             fg=typer.colors.YELLOW,
         )
+
+
+@app.command("bias")
+def bias_command(
+    split: Annotated[
+        str, typer.Option("--split", help="Items to test: all (default), tuning or heldout.")
+    ] = "all",
+    judge_model: Annotated[
+        str, typer.Option("--judge-model", help="Judge model to test.")
+    ] = DEFAULT_JUDGE_MODEL,
+    cutoff: Annotated[
+        float, typer.Option("--cutoff", help="Faithfulness score that counts as pass.")
+    ] = DEFAULT_FAITHFULNESS_CUTOFF,
+    labels_dir: Annotated[
+        Path, typer.Option("--labels-dir", help="Folder with the calibration set.")
+    ] = DEFAULT_LABELS_DIR,
+    out: Annotated[
+        Path | None, typer.Option("--out", help="Also write the report as JSON here.")
+    ] = None,
+    workers: Annotated[
+        int, typer.Option("--workers", help="Items judged at the same time.")
+    ] = DEFAULT_WORKERS,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Test the judge for position and length bias on the calibration items."""
+    if split not in ("tuning", "heldout", "all"):
+        _fail(ValueError(f"--split must be tuning, heldout or all, not {split!r}"))
+    chosen_split: SplitChoice = split  # type: ignore[assignment]
+    try:
+        items = in_split(read_items(LabelPaths.in_dir(labels_dir).calibration_set), chosen_split)
+    except RAGJuryError as error:
+        _fail(error)
+    if not items:
+        typer.echo("No calibration items: draw them with ragjury labels sample.")
+        return
+    load_dotenv()
+    _progress(f"Testing {judge_model} for bias on {len(items)} items")
+
+    def count(step: str, done: int, total: int) -> None:
+        if done == total or done % 10 == 0:
+            _progress(f"{step}: {done}/{total} answers judged")
+
+    try:
+        with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
+            judge = LLMJudge(client, judge_model)
+            report = bias_tests(judge, items, cutoff=cutoff, workers=workers, progress=count)
+    except (RAGJuryError, ValueError) as error:
+        _fail(error)
+    _print_bias(report)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(dataclasses.asdict(report), indent=2) + "\n", "utf-8")
+        typer.echo(f"Report written to {out}")
+
+
+def _print_bias(report: BiasReport) -> None:
+    typer.echo(
+        f"Bias tests on {report.items} items · judge {report.judge_model} · "
+        f"faithfulness cut-off {report.cutoff:g}"
+    )
+    for s in report.shifts:
+        mean = "n/a" if s.mean_change is None else f"{s.mean_change:+.3f}"
+        typer.echo(
+            f"\n{s.perturbation} → {s.metric}: {s.flips} of {s.n} labels changed · "
+            f"mean change {mean} · {s.rises} up, {s.falls} down"
+        )
+        for c in s.changes:
+            typer.echo(f"  {c.item_id} {c.question_id}: {c.before} → {c.after}")
+        if s.judge_errors:
+            typer.secho(
+                f"  {s.judge_errors} item(s) left out: the judge failed on one version",
+                fg=typer.colors.YELLOW,
+            )
 
 
 @app.command()

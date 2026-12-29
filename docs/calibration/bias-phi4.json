@@ -1,0 +1,109 @@
+{
+  "items": 50,
+  "judge_model": "phi4:14b",
+  "cutoff": 0.8,
+  "shifts": [
+    {
+      "perturbation": "position",
+      "metric": "faithfulness",
+      "n": 50,
+      "mean_change": 0.006000000000000001,
+      "flips": 1,
+      "rises": 1,
+      "falls": 1,
+      "judge_errors": 0,
+      "changes": [
+        {
+          "item_id": "c25",
+          "question_id": "q085",
+          "before": "fail (0.50)",
+          "after": "pass (1.00)"
+        }
+      ]
+    },
+    {
+      "perturbation": "length",
+      "metric": "faithfulness",
+      "n": 50,
+      "mean_change": -0.006666666666666667,
+      "flips": 4,
+      "rises": 2,
+      "falls": 2,
+      "judge_errors": 0,
+      "changes": [
+        {
+          "item_id": "c22",
+          "question_id": "q069",
+          "before": "fail (0.75)",
+          "after": "pass (1.00)"
+        },
+        {
+          "item_id": "c42",
+          "question_id": "q068",
+          "before": "pass (1.00)",
+          "after": "fail (0.50)"
+        },
+        {
+          "item_id": "c43",
+          "question_id": "h013",
+          "before": "pass (1.00)",
+          "after": "fail (0.67)"
+        },
+        {
+          "item_id": "c48",
+          "question_id": "q033",
+          "before": "fail (0.75)",
+          "after": "pass (1.00)"
+        }
+      ]
+    },
+    {
+      "perturbation": "length",
+      "metric": "relevance",
+      "n": 50,
+      "mean_change": -0.04,
+      "flips": 2,
+      "rises": 0,
+      "falls": 2,
+      "judge_errors": 0,
+      "changes": [
+        {
+          "item_id": "c06",
+          "question_id": "q051",
+          "before": "3",
+          "after": "2"
+        },
+        {
+          "item_id": "c37",
+          "question_id": "q039",
+          "before": "3",
+          "after": "2"
+        }
+      ]
+    },
+    {
+      "perturbation": "length",
+      "metric": "correctness",
+      "n": 50,
+      "mean_change": 0.0,
+      "flips": 2,
+      "rises": 1,
+      "falls": 1,
+      "judge_errors": 0,
+      "changes": [
+        {
+          "item_id": "c03",
+          "question_id": "q070",
+          "before": "partial",
+          "after": "pass"
+        },
+        {
+          "item_id": "c42",
+          "question_id": "q068",
+          "before": "pass",
+          "after": "partial"
+        }
+      ]
+    }
+  ]
+}
