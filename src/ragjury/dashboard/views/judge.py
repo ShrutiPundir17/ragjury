@@ -21,9 +21,11 @@ from ragjury.analysis.bias import BiasReport, bias_report_from_dict
 from ragjury.analysis.calibration import (
     DEFAULT_REPORTS_DIR,
     CalibrationReport,
+    Disagreement,
     MetricAgreement,
     report_from_dict,
 )
+from ragjury.dashboard.components.text import literal_markdown
 
 _SPLIT_TEXT = {"tuning": "tuning", "heldout": "held-out", "all": "all"}
 _CHANGE_TEXT = {"position": "Passages reversed", "length": "Answer padded"}
@@ -91,6 +93,19 @@ def matrix_chart(metric: MetricAgreement) -> alt.LayerChart:
     return cast("alt.LayerChart", (heat + text).properties(height=60 * len(order) + 40))
 
 
+def _judge_text(d: Disagreement) -> str:
+    return d.judge + ("" if d.judge_score is None else f" ({d.judge_score:.2f})")
+
+
+def _disagreement_detail(d: Disagreement) -> None:
+    """One disagreement in full, below the table."""
+    with st.container(border=True):
+        st.markdown(
+            f"**{d.item_id} · {d.question_id}** · you: **{d.human}** · judge: **{_judge_text(d)}**"
+        )
+        st.markdown(literal_markdown(d.reasoning))
+
+
 def _calibration(name: str, report: CalibrationReport) -> None:
     who = ", ".join(report.labellers) or "nobody"
     st.caption(
@@ -125,23 +140,28 @@ def _calibration(name: str, report: CalibrationReport) -> None:
                     st.success("You and the judge agree on every item.")
                     continue
                 st.markdown(f"**{len(metric.disagreements)} disagreement(s)**")
-                st.dataframe(
-                    (
-                        [
-                            {
-                                "item": d.item_id,
-                                "question": d.question_id,
-                                "you": d.human,
-                                "judge": d.judge
-                                + ("" if d.judge_score is None else f" ({d.judge_score:.2f})"),
-                                "judge's reasoning": d.reasoning,
-                            }
-                            for d in metric.disagreements
-                        ]
-                    ),
+                event = st.dataframe(
+                    [
+                        {
+                            "item": d.item_id,
+                            "question": d.question_id,
+                            "you": d.human,
+                            "judge": _judge_text(d),
+                            "judge's reasoning": d.reasoning,
+                        }
+                        for d in metric.disagreements
+                    ],
                     hide_index=True,
                     width="stretch",
+                    on_select="rerun",
+                    selection_mode="single-row",
+                    key=f"judge_disagreements_{metric.metric}",
                 )
+                rows = event.selection.rows
+                if rows:
+                    _disagreement_detail(metric.disagreements[rows[0]])
+                else:
+                    st.caption("Click a row to read the judge's full reasoning.")
     if report.unlabelled:
         st.caption(f"{len(report.unlabelled)} item(s) not labelled yet.")
 

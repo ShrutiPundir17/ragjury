@@ -197,3 +197,29 @@ def test_page_on_the_committed_reports(monkeypatch: pytest.MonkeyPatch, tmp_path
     app = run(tmp_path / "reports", monkeypatch)
     assert not app.exception
     assert [m.value for m in app.metric] == ["κ 0.35", "κ 0.29", "κ 0.46"]
+
+
+def test_page_invites_a_click_for_the_full_reasoning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path, "heldout.json", REPORT)
+    app = run(tmp_path, monkeypatch)
+    assert any("Click a row" in c.value for c in app.caption)
+
+
+def _detail() -> None:
+    from ragjury.analysis.calibration import Disagreement
+    from ragjury.dashboard.views.judge import _disagreement_detail
+
+    _disagreement_detail(
+        Disagreement("c07", "q007", "fail", "pass", 1.0, "Says `--port`; *all* claims $ok$. " * 20)
+    )
+
+
+def test_detail_shows_the_whole_reasoning_as_written() -> None:
+    app = AppTest.from_function(_detail, default_timeout=30).run()
+    assert not app.exception
+    header, body = (m.value for m in app.markdown)
+    assert header == "**c07 · q007** · you: **fail** · judge: **pass (1.00)**"
+    assert body.count("`--port`") == 20  # all of it, code kept as code
+    assert "\\*all\\*" in body and "\\$ok\\$" in body  # Markdown shown literally
