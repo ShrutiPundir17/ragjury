@@ -15,6 +15,7 @@ from ragjury import __version__
 from ragjury.analysis.bias import BiasReport, bias_tests
 from ragjury.analysis.calibration import (
     DEFAULT_FAITHFULNESS_CUTOFF,
+    DEFAULT_REPORTS_DIR,
     CalibrationReport,
     SplitChoice,
     calibrate,
@@ -874,6 +875,10 @@ def dashboard(
     labels_dir: Annotated[
         Path, typer.Option("--labels-dir", help="Folder with the calibration set and labels.")
     ] = DEFAULT_LABELS_DIR,
+    calibration_dir: Annotated[
+        Path,
+        typer.Option("--calibration-dir", help="Folder with calibration and bias reports."),
+    ] = DEFAULT_REPORTS_DIR,
     port: Annotated[int, typer.Option("--port", help="Port to serve on.")] = 8501,
 ) -> None:
     """Open the Streamlit dashboard in your browser."""
@@ -883,6 +888,7 @@ def dashboard(
         "RAGJURY_GOLDEN_DIR": str(golden_dir.resolve()),
         "RAGJURY_CORPUS_DIR": str(corpus.resolve()),
         "RAGJURY_LABELS_DIR": str(labels_dir.resolve()),
+        "RAGJURY_CALIBRATION_DIR": str(calibration_dir.resolve()),
     }
     command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
     # Localhost only: the Review and Label pages write files, so it must not be reachable from the

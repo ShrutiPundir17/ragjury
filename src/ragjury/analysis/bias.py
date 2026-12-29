@@ -16,9 +16,9 @@ labels, so running them on held-out items leaks nothing about the labels.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from ragjury.analysis.calibration import (
     DEFAULT_FAITHFULNESS_CUTOFF,
@@ -176,10 +176,12 @@ def compare(
             if _class(metric, a, cutoff) != _class(metric, b, cutoff):
                 changes.append(
                     ScoreChange(
-                        item.id, item.question_id, _label(metric, a, cutoff),
+                        item.id,
+                        item.question_id,
+                        _label(metric, a, cutoff),
                         _label(metric, b, cutoff),
                     )
-                )  # fmt: skip
+                )
         shifts.append(
             MetricShift(
                 perturbation=perturbation,
@@ -225,3 +227,39 @@ def bias_tests(
     return BiasReport(
         items=len(items), judge_model=judge.model, cutoff=cutoff, shifts=tuple(shifts)
     )
+
+
+def bias_report_from_dict(data: Mapping[str, Any]) -> BiasReport:
+    """Rebuild a report saved with ``dataclasses.asdict`` (``ragjury bias --out``).
+
+    Raises:
+        ValueError: If ``data`` is not a bias report.
+    """
+    try:
+        shifts = tuple(
+            MetricShift(
+                perturbation=cast("Perturbation", s["perturbation"]),
+                metric=s["metric"],
+                n=int(s["n"]),
+                mean_change=None if s["mean_change"] is None else float(s["mean_change"]),
+                flips=int(s["flips"]),
+                rises=int(s["rises"]),
+                falls=int(s["falls"]),
+                judge_errors=int(s["judge_errors"]),
+                changes=tuple(
+                    ScoreChange(
+                        str(c["item_id"]), str(c["question_id"]), str(c["before"]), str(c["after"])
+                    )
+                    for c in s["changes"]
+                ),
+            )
+            for s in data["shifts"]
+        )
+        return BiasReport(
+            items=int(data["items"]),
+            judge_model=str(data["judge_model"]),
+            cutoff=float(data["cutoff"]),
+            shifts=shifts,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"not a bias report: {error!r}") from error
