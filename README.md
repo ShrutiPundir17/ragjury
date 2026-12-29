@@ -184,9 +184,13 @@ fail on this model.
   RAGAS's JSON formatting (the passages as plain text give the same verdict).
 - **Context recall:** the model lists the passages' own sentences as the reference's
   statements and then credits them, so a reference the passages do not cover scores 2/3.
-  `tests/integration/test_ragas_real.py` keeps this as an expected failure, so a later
-  RAGAS or model that fixes it shows up. Long replies also hit the 1024-token cap and are
-  stored as errors.
+  Long replies also hit the 1024-token cap and are stored as errors.
+- **With `phi4:14b`,** the current default judge, the context-recall weakness is gone, but
+  RAGAS faithfulness rejects "listing the allowed origins in `allow_origins`" against a
+  passage showing `allow_origins=origins`, so a supported answer scores 2/3.
+
+`tests/integration/test_ragas_real.py` records each model's known misses as strict expected
+failures, so a later RAGAS or model that fixes one shows up.
 
 So RAGAS is not trusted as ground truth here: RAGJury's judge, on the same model, is
 calibrated against human labels instead (see below).

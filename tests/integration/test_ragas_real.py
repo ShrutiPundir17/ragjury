@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 
 import httpx
 import pytest
@@ -41,50 +42,73 @@ pytestmark = [
 ]
 
 
-def scores(answer: str, reference: str) -> tuple[float, float]:
-    scorer = OllamaRagasScorer(MODEL, base_url=f"{HOST}/v1")
+# Known RAGAS misses per judge model, keyed by test. Each is a strict expected failure, so
+# a fix in RAGAS or the model shows up as an unexpected pass.
+KNOWN_MISSES: dict[str, dict[str, str]] = {
+    "llama3.1:8b": {
+        "uncovered_recall": (
+            "the context-recall prompt makes the model list the passages' own sentences as "
+            "statements and credit them, so an uncovered reference scores 2/3"
+        ),
+    },
+    "phi4:14b": {
+        "supported_faithfulness": (
+            "the verdict step rejects 'listing the allowed origins in allow_origins' because "
+            "the passage shows allow_origins=origins without the words 'allowed origins', so a "
+            "supported answer scores 2/3"
+        ),
+    },
+}
 
-    async def both() -> tuple[float, float]:
-        try:
-            return (
-                await scorer.faithfulness(QUESTION, answer, CONTEXTS),
-                await scorer.context_recall(QUESTION, CONTEXTS, reference),
-            )
-        finally:
-            await scorer.aclose()
 
-    return asyncio.run(both())
-
-
-def test_supported_answer_and_covered_reference_score_high() -> None:
-    faithfulness, recall = scores(
-        "Import CORSMiddleware from fastapi.middleware.cors and add it with "
-        "app.add_middleware, listing the allowed origins in allow_origins.",
-        "Add CORSMiddleware with app.add_middleware and pass the origins in allow_origins.",
+def known_miss(key: str) -> pytest.MarkDecorator:
+    """Mark a test as a strict expected failure for the models where RAGAS misses it."""
+    reason = KNOWN_MISSES.get(MODEL, {}).get(key)
+    return pytest.mark.xfail(
+        reason is not None, reason=f"Known RAGAS 0.4 + {MODEL} weakness: {reason}", strict=True
     )
-    assert faithfulness >= 0.8
-    assert recall >= 0.8
 
 
+def faithfulness(answer: str) -> float:
+    return asyncio.run(_score(lambda s: s.faithfulness(QUESTION, answer, CONTEXTS)))
+
+
+def recall(reference: str) -> float:
+    return asyncio.run(_score(lambda s: s.context_recall(QUESTION, CONTEXTS, reference)))
+
+
+async def _score(call: Callable[[OllamaRagasScorer], Awaitable[float]]) -> float:
+    scorer = OllamaRagasScorer(MODEL, base_url=f"{HOST}/v1")
+    try:
+        return await call(scorer)
+    finally:
+        await scorer.aclose()
+
+
+SUPPORTED = (
+    "Import CORSMiddleware from fastapi.middleware.cors and add it with "
+    "app.add_middleware, listing the allowed origins in allow_origins."
+)
+COVERED = "Add CORSMiddleware with app.add_middleware and pass the origins in allow_origins."
 UNSUPPORTED = "Install the flask-cors package and decorate each route with @cross_origin."
 # Nothing here is in the passages: a reference that mentions "the list of origins" is a
 # partial case, and RAGAS rightly credits that part.
 UNCOVERED = "Store sessions in Redis and set its eviction policy to allkeys-lru."
 
 
+@known_miss("supported_faithfulness")
+def test_supported_answer_scores_high() -> None:
+    assert faithfulness(SUPPORTED) >= 0.8
+
+
+def test_covered_reference_scores_high() -> None:
+    assert recall(COVERED) >= 0.8
+
+
 def test_unsupported_answer_scores_low() -> None:
-    faithfulness, _ = scores(UNSUPPORTED, UNCOVERED)
-    assert faithfulness <= 0.2
+    assert faithfulness(UNSUPPORTED) <= 0.2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known RAGAS 0.4 + llama3.1:8b weakness: the context-recall prompt makes the model "
-        "list the passages' own sentences as statements and credit them, so an uncovered "
-        "reference scores 2/3. Strict, so a fix in RAGAS or the model shows up here."
-    ),
-)
+@known_miss("uncovered_recall")
 def test_uncovered_reference_scores_low() -> None:
-    _, recall = scores(UNSUPPORTED, UNCOVERED)
-    assert recall <= 0.2
+    assert recall(UNCOVERED) <= 0.2
