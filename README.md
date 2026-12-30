@@ -320,7 +320,7 @@ shows the held-out one first.
 ## Gate a run against the baseline
 
 ```bash
-uv run ragjury baseline run-20261221-073846-34fc   # save a run as the baseline (once)
+uv run ragjury baseline run-20261230-070539-f167   # save a run as the baseline (once)
 uv run ragjury gate                                 # check the newest run; exit 1 on failure
 uv run ragjury gate run-… --report gate_report.md   # a given run, report elsewhere
 ```
@@ -361,16 +361,15 @@ Both runs below are 100 questions, judged by `phi4:14b`, against the committed b
 | Run | Result | Why |
 |---|---|---|
 | Identical rerun of the baseline ([report](docs/gate/identical-rerun.md)) | ✅ passed, exit 0 | No metric fell |
-| Deliberately broken config, `configs/pipelines/broken.yaml` ([report](docs/gate/broken-config.md)) | ❌ failed, exit 1 | Recall@1 0.573, faithfulness 0.734 and refusal accuracy 0.133 are below their floors; each drop against the baseline is significant (p < 0.001) |
+| Deliberately broken config, `configs/pipelines/broken.yaml` ([report](docs/gate/broken-config.md)) | ❌ failed, exit 1 | Recall@1 0.573, faithfulness 0.734 and refusal accuracy 0.133 are below their floors; each drop against the baseline is significant (p < 0.001), and correctness fell 0.082, past its allowed 0.07 (p = 0.035) |
 
 The broken config changes two things: `top_k` 1 and the `ungrounded_v1` prompt, which lets the
-model answer from outside knowledge and never refuse. Correctness fell too (0.929 to
-0.859), just past its allowed 0.07, but with p = 0.057 the gate lists it as a warning rather
-than a failure: the significance test at work.
+model answer from outside knowledge and never refuse.
 
-The rerun was not byte-identical: one of 100 answers (q070) came out of the LLM cache with
-slightly different wording from the baseline's stored answer, and its correctness verdict
-rose from partial to pass. A rise never fails the gate.
+The rerun is identical to the baseline: the same chunks, answers and judge verdicts on all 100
+questions. Dense retrieval scores the query against every chunk instead of using Chroma's
+approximate search, and gives ties (the docs repeat some code snippets word for word) to the
+earlier chunk, so a run repeats exactly.
 
 ## Development
 

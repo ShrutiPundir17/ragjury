@@ -1,5 +1,5 @@
 {
- "run_id": "run-20261221-073846-34fc",
+ "run_id": "run-20261230-070539-f167",
  "config_name": "baseline",
  "config_hash": "5dc371a89d5f297dafd77aa5e9dfb7d7884098d34932c509f024ec5f95a61f4f",
  "dataset_hash": "1dd7e38287cd4f28b2f3f053ae5750c7286ae9475c79c3141d0b7c23c09bcf01",
@@ -12,7 +12,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.9401660063304007,
+   "latency_ms": 0.3527919998305151,
    "cached": true
   },
   "h002": {
@@ -20,7 +20,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.6536250002682209,
+   "latency_ms": 0.3318330000183778,
    "cached": true
   },
   "h003": {
@@ -28,7 +28,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.5880829994566739,
+   "latency_ms": 0.44350000007398194,
    "cached": true
   },
   "h004": {
@@ -36,7 +36,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.690207991283387,
+   "latency_ms": 0.5508750000444707,
    "cached": true
   },
   "h005": {
@@ -44,7 +44,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.59983303071931,
+   "latency_ms": 0.3282079997006804,
    "cached": true
   },
   "h006": {
@@ -52,7 +52,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.5271660047583282,
+   "latency_ms": 0.4359999998087005,
    "cached": true
   },
   "h007": {
@@ -60,7 +60,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.77812495874241,
+   "latency_ms": 0.41224999995392864,
    "cached": true
   },
   "h008": {
@@ -68,7 +68,7 @@
    "faithfulness": 1.0,
    "correctness": null,
    "refusal": 0.0,
-   "latency_ms": 0.9533330448903143,
+   "latency_ms": 0.215124999613181,
    "cached": true
   },
   "h009": {
@@ -76,7 +76,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.7368749938905239,
+   "latency_ms": 0.29000000040468876,
    "cached": true
   },
   "h010": {
@@ -84,7 +84,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.7864169892854989,
+   "latency_ms": 0.4757090000566677,
    "cached": true
   },
   "h011": {
@@ -92,7 +92,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.5565420142374933,
+   "latency_ms": 0.4201249998914136,
    "cached": true
   },
   "h012": {
@@ -100,7 +100,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.5427919677458704,
+   "latency_ms": 0.35337500003151945,
    "cached": true
   },
   "h013": {
@@ -108,7 +108,7 @@
    "faithfulness": 1.0,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.5381250521168113,
+   "latency_ms": 0.285582999822509,
    "cached": true
   },
   "h014": {
@@ -116,7 +116,7 @@
    "faithfulness": 1.0,
    "correctness": null,
    "refusal": 0.0,
-   "latency_ms": 0.4907500115223229,
+   "latency_ms": 0.2424170002086612,
    "cached": true
   },
   "h015": {
@@ -124,7 +124,7 @@
    "faithfulness": null,
    "correctness": null,
    "refusal": 1.0,
-   "latency_ms": 0.577750033698976,
+   "latency_ms": 0.2537089999350428,
    "cached": true
   },
   "q001": {
@@ -132,7 +132,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 3.9250419940799475,
+   "latency_ms": 2.5285840001743054,
    "cached": true
   },
   "q002": {
@@ -140,7 +140,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 3.228333021979779,
+   "latency_ms": 2.687917000002926,
    "cached": true
   },
   "q003": {
@@ -148,7 +148,7 @@
    "faithfulness": 1.0,
    "correctness": 0.0,
    "refusal": null,
-   "latency_ms": 3.492165997158736,
+   "latency_ms": 0.4587910002555873,
    "cached": true
   },
   "q004": {
@@ -156,7 +156,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 3.61204199725762,
+   "latency_ms": 0.4351249999672291,
    "cached": true
   },
   "q005": {
@@ -164,7 +164,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9894579998217523,
+   "latency_ms": 0.4833749999306747,
    "cached": true
   },
   "q006": {
@@ -172,7 +172,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.042832969687879,
+   "latency_ms": 0.5809999997836712,
    "cached": true
   },
   "q007": {
@@ -180,7 +180,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.0084580280818045,
+   "latency_ms": 0.4789170002368337,
    "cached": true
   },
   "q008": {
@@ -188,7 +188,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.2353750062175095,
+   "latency_ms": 0.46129100019243197,
    "cached": true
   },
   "q009": {
@@ -196,7 +196,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.062791037838906,
+   "latency_ms": 0.4504579997046676,
    "cached": true
   },
   "q010": {
@@ -204,7 +204,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9490000084042549,
+   "latency_ms": 0.3497910001897253,
    "cached": true
   },
   "q011": {
@@ -212,7 +212,7 @@
    "faithfulness": null,
    "correctness": 0.0,
    "refusal": null,
-   "latency_ms": 2.3519579553976655,
+   "latency_ms": 1.103790999877674,
    "cached": true
   },
   "q012": {
@@ -220,7 +220,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 2.181874995585531,
+   "latency_ms": 1.1915420000150334,
    "cached": true
   },
   "q013": {
@@ -228,7 +228,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 2.4016249808482826,
+   "latency_ms": 0.5111249997753475,
    "cached": true
   },
   "q014": {
@@ -236,7 +236,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 2.8040409670211375,
+   "latency_ms": 0.40608300014355336,
    "cached": true
   },
   "q015": {
@@ -244,7 +244,7 @@
    "faithfulness": 0.5,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.800708007067442,
+   "latency_ms": 0.48487499998373096,
    "cached": true
   },
   "q016": {
@@ -252,7 +252,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.4875830383971334,
+   "latency_ms": 0.8860410002853314,
    "cached": true
   },
   "q017": {
@@ -260,7 +260,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.333791995421052,
+   "latency_ms": 0.6844170002295868,
    "cached": true
   },
   "q018": {
@@ -268,7 +268,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7217919919639826,
+   "latency_ms": 0.3036250000150176,
    "cached": true
   },
   "q019": {
@@ -276,7 +276,7 @@
    "faithfulness": null,
    "correctness": 0.0,
    "refusal": null,
-   "latency_ms": 0.6970830145291984,
+   "latency_ms": 0.5121250001138833,
    "cached": true
   },
   "q020": {
@@ -284,7 +284,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7845419459044933,
+   "latency_ms": 0.4062920002070314,
    "cached": true
   },
   "q021": {
@@ -292,7 +292,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.3546669506467879,
+   "latency_ms": 0.7334580000133428,
    "cached": true
   },
   "q022": {
@@ -300,7 +300,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.2599590118043125,
+   "latency_ms": 0.7566249996671104,
    "cached": true
   },
   "q023": {
@@ -308,7 +308,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.1023330152966082,
+   "latency_ms": 0.38966600004641805,
    "cached": true
   },
   "q024": {
@@ -316,7 +316,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.3597499928437173,
+   "latency_ms": 0.5082920001768798,
    "cached": true
   },
   "q025": {
@@ -324,7 +324,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.8065419970080256,
+   "latency_ms": 0.311334000343777,
    "cached": true
   },
   "q026": {
@@ -332,7 +332,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9482080349698663,
+   "latency_ms": 0.29754200022580335,
    "cached": true
   },
   "q027": {
@@ -340,7 +340,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9332909830845892,
+   "latency_ms": 0.3717919998962316,
    "cached": true
   },
   "q028": {
@@ -348,7 +348,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.73516700649634,
+   "latency_ms": 0.3216659997633542,
    "cached": true
   },
   "q029": {
@@ -356,7 +356,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.6987500237300992,
+   "latency_ms": 0.23112500002753222,
    "cached": true
   },
   "q030": {
@@ -364,7 +364,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7693330408073962,
+   "latency_ms": 0.4440000002432498,
    "cached": true
   },
   "q031": {
@@ -372,7 +372,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.3213340425863862,
+   "latency_ms": 0.6800410001233104,
    "cached": true
   },
   "q032": {
@@ -380,7 +380,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9672080050222576,
+   "latency_ms": 0.4722910002783465,
    "cached": true
   },
   "q033": {
@@ -388,7 +388,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9399160044267774,
+   "latency_ms": 0.24816599989208044,
    "cached": true
   },
   "q034": {
@@ -396,7 +396,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.0035000159405172,
+   "latency_ms": 0.37345800001276075,
    "cached": true
   },
   "q035": {
@@ -404,7 +404,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.8906250004656613,
+   "latency_ms": 0.33350000012433156,
    "cached": true
   },
   "q036": {
@@ -412,7 +412,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9152920101769269,
+   "latency_ms": 0.270749999799591,
    "cached": true
   },
   "q037": {
@@ -420,7 +420,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9778750245459378,
+   "latency_ms": 0.8722500001567823,
    "cached": true
   },
   "q038": {
@@ -428,7 +428,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.8532500360161066,
+   "latency_ms": 0.7205419997262652,
    "cached": true
   },
   "q039": {
@@ -436,7 +436,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.5576660041697323,
+   "latency_ms": 0.3884580000885762,
    "cached": true
   },
   "q040": {
@@ -444,7 +444,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.6821660208515823,
+   "latency_ms": 0.5270000001473818,
    "cached": true
   },
   "q041": {
@@ -452,7 +452,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.1703339987434447,
+   "latency_ms": 0.5087079998702393,
    "cached": true
   },
   "q042": {
@@ -460,7 +460,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.1350419954396784,
+   "latency_ms": 0.6072909995964437,
    "cached": true
   },
   "q043": {
@@ -468,7 +468,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.203916035592556,
+   "latency_ms": 0.34804099959728774,
    "cached": true
   },
   "q044": {
@@ -476,7 +476,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.1314170551486313,
+   "latency_ms": 0.42404099986015353,
    "cached": true
   },
   "q045": {
@@ -484,7 +484,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7675000233575702,
+   "latency_ms": 0.48250000008920324,
    "cached": true
   },
   "q046": {
@@ -492,7 +492,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.216208969708532,
+   "latency_ms": 0.40345899969906895,
    "cached": true
   },
   "q047": {
@@ -500,7 +500,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7715409738011658,
+   "latency_ms": 0.4085000000486616,
    "cached": true
   },
   "q048": {
@@ -508,7 +508,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.891875009983778,
+   "latency_ms": 0.2282079999531561,
    "cached": true
   },
   "q049": {
@@ -516,7 +516,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9279169607907534,
+   "latency_ms": 0.35587499996836414,
    "cached": true
   },
   "q050": {
@@ -524,7 +524,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.6680420483462512,
+   "latency_ms": 0.29158300003473414,
    "cached": true
   },
   "q051": {
@@ -532,15 +532,15 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 21917.180666991044,
-   "cached": false
+   "latency_ms": 0.5015830001866561,
+   "cached": true
   },
   "q052": {
    "recall": 1.0,
    "faithfulness": 1.0,
    "correctness": 0.0,
    "refusal": null,
-   "latency_ms": 1.1241669999435544,
+   "latency_ms": 0.49716600005922373,
    "cached": true
   },
   "q053": {
@@ -548,7 +548,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9785000002011657,
+   "latency_ms": 0.3934999999728461,
    "cached": true
   },
   "q054": {
@@ -556,7 +556,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.9161249618045986,
+   "latency_ms": 0.35687499985215254,
    "cached": true
   },
   "q055": {
@@ -564,7 +564,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.5945839695632458,
+   "latency_ms": 0.4550829999061534,
    "cached": true
   },
   "q056": {
@@ -572,7 +572,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.6163749969564378,
+   "latency_ms": 0.5872500000805303,
    "cached": true
   },
   "q057": {
@@ -580,7 +580,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.6823330079205334,
+   "latency_ms": 0.29983300009917,
    "cached": true
   },
   "q058": {
@@ -588,7 +588,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.5173330428078771,
+   "latency_ms": 0.2700420000110171,
    "cached": true
   },
   "q059": {
@@ -596,7 +596,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7054170127958059,
+   "latency_ms": 0.42325000003984314,
    "cached": true
   },
   "q060": {
@@ -604,7 +604,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7595830247737467,
+   "latency_ms": 0.3779580001719296,
    "cached": true
   },
   "q061": {
@@ -612,7 +612,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.5453749801963568,
+   "latency_ms": 0.4289160001462733,
    "cached": true
   },
   "q062": {
@@ -620,7 +620,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7764999754726887,
+   "latency_ms": 0.4529170000751037,
    "cached": true
   },
   "q063": {
@@ -628,7 +628,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.1406249832361937,
+   "latency_ms": 0.3012910001416458,
    "cached": true
   },
   "q064": {
@@ -636,7 +636,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.0045419912785292,
+   "latency_ms": 0.21837500025867485,
    "cached": true
   },
   "q065": {
@@ -644,7 +644,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.005958009045571,
+   "latency_ms": 0.2726249999795982,
    "cached": true
   },
   "q066": {
@@ -652,7 +652,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 1.021042000502348,
+   "latency_ms": 0.6138329999885173,
    "cached": true
   },
   "q067": {
@@ -660,7 +660,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.898041995242238,
+   "latency_ms": 0.5574580000029528,
    "cached": true
   },
   "q068": {
@@ -668,7 +668,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7692910148762167,
+   "latency_ms": 0.39425000022674794,
    "cached": true
   },
   "q069": {
@@ -676,23 +676,23 @@
    "faithfulness": 1.0,
    "correctness": 0.0,
    "refusal": null,
-   "latency_ms": 0.8859169902279973,
+   "latency_ms": 0.2864169996428245,
    "cached": true
   },
   "q070": {
    "recall": 0.5,
    "faithfulness": 1.0,
-   "correctness": 0.0,
+   "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 14889.572874992155,
-   "cached": false
+   "latency_ms": 0.2372919998379075,
+   "cached": true
   },
   "q071": {
    "recall": 1.0,
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.5926250014454126,
+   "latency_ms": 0.5673750001733424,
    "cached": true
   },
   "q072": {
@@ -700,7 +700,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.6311250035651028,
+   "latency_ms": 0.5333750000318105,
    "cached": true
   },
   "q073": {
@@ -708,7 +708,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7241249550133944,
+   "latency_ms": 0.20249999988664058,
    "cached": true
   },
   "q074": {
@@ -716,7 +716,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7897500181570649,
+   "latency_ms": 0.28108299966334016,
    "cached": true
   },
   "q075": {
@@ -724,7 +724,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.6892500096000731,
+   "latency_ms": 0.3885830001308932,
    "cached": true
   },
   "q076": {
@@ -732,7 +732,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7331249653361738,
+   "latency_ms": 0.7389580000563001,
    "cached": true
   },
   "q077": {
@@ -740,7 +740,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.6600840133614838,
+   "latency_ms": 0.22812499992141966,
    "cached": true
   },
   "q078": {
@@ -748,7 +748,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.5341670475900173,
+   "latency_ms": 0.4894999997304694,
    "cached": true
   },
   "q079": {
@@ -756,7 +756,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.4700419958680868,
+   "latency_ms": 0.3291670000180602,
    "cached": true
   },
   "q080": {
@@ -764,7 +764,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.47454098239541054,
+   "latency_ms": 0.3307080000922724,
    "cached": true
   },
   "q081": {
@@ -772,7 +772,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.5333750159479678,
+   "latency_ms": 0.5055419997006538,
    "cached": true
   },
   "q082": {
@@ -780,7 +780,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.5716670420952141,
+   "latency_ms": 0.5091250000077707,
    "cached": true
   },
   "q083": {
@@ -788,7 +788,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7427090313285589,
+   "latency_ms": 0.20979199962312123,
    "cached": true
   },
   "q084": {
@@ -796,7 +796,7 @@
    "faithfulness": 1.0,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.8016669889912009,
+   "latency_ms": 0.2954169999611622,
    "cached": true
   },
   "q085": {
@@ -804,7 +804,7 @@
    "faithfulness": 0.5,
    "correctness": 1.0,
    "refusal": null,
-   "latency_ms": 0.7571249734610319,
+   "latency_ms": 0.29933299992990214,
    "cached": true
   }
  }

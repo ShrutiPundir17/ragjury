@@ -243,20 +243,96 @@ class TestDenseRetriever:
         with pytest.raises(ProviderError, match="model gone"):
             DenseRetriever(FailingEncoder()).index(make_chunks(TEXTS, "failing.md"))
 
-    def test_query_failure_is_a_retrieval_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        retriever = DenseRetriever(exact_encoder())
-        retriever.index(make_chunks(TEXTS, "query-fail.md"))
-
-        def broken_query(**kwargs: Any) -> None:
-            raise RuntimeError("index corrupt")
-
-        monkeypatch.setattr(retriever._collection, "query", broken_query)
-        with pytest.raises(RetrievalError, match="Chroma query failed"):
-            retriever.retrieve("q", top_k=1)
-
     def test_before_index(self) -> None:
         with pytest.raises(RetrievalError, match="before index"):
             DenseRetriever(exact_encoder()).retrieve("q", top_k=1)
+
+
+class TestDenseRetrieverExactSearch:
+    """Search scores every chunk, so results match brute force and ties go to the earlier chunk."""
+
+    def test_matches_brute_force_over_many_chunks(self) -> None:
+        texts = [f"chunk {i} about {TEXTS[i % 4]}" for i in range(300)]
+        encoder = exact_encoder()
+        retriever = DenseRetriever(encoder)
+        retriever.index(make_chunks(texts, "many.md"))
+        vectors = encoder.embed_documents(texts)
+        for query in ("CORS", "path parameters", "background tasks", "chunk 7"):
+            scores = vectors @ encoder.embed_queries([query])[0]
+            expected = sorted(range(len(texts)), key=lambda i: (-scores[i], i))[:10]
+            hits = retriever.retrieve(query, top_k=10)
+            assert ids(hits) == [f"many.md#chunk_{i}" for i in expected]
+            assert [hit.score for hit in hits] == pytest.approx([scores[i] for i in expected])
+
+    def test_tie_at_the_cut_goes_to_the_earlier_chunk(self) -> None:
+        texts = [TEXTS[1], TEXTS[0], TEXTS[2], TEXTS[0], TEXTS[3]]
+        retriever = DenseRetriever(exact_encoder())
+        retriever.index(make_chunks(texts, "tie.md"))
+        assert ids(retriever.retrieve(TEXTS[0], top_k=1)) == ["tie.md#chunk_1"]
+        hits = retriever.retrieve(TEXTS[0], top_k=2)
+        assert ids(hits) == ["tie.md#chunk_1", "tie.md#chunk_3"]
+        assert hits[0].score == hits[1].score
+
+    def test_long_tie_keeps_chunk_order(self) -> None:
+        texts = [TEXTS[1], *[TEXTS[0]] * 20, TEXTS[2]]
+        retriever = DenseRetriever(exact_encoder())
+        retriever.index(make_chunks(texts, "long.md"))
+        hits = retriever.retrieve(TEXTS[0], top_k=3)
+        assert ids(hits) == [f"long.md#chunk_{i}" for i in (1, 2, 3)]
+        assert [hit.rank for hit in hits] == [1, 2, 3]
+
+    def test_reused_index_ranks_like_a_fresh_one(self, tmp_path: Path) -> None:
+        texts = [TEXTS[0], TEXTS[3], TEXTS[0], TEXTS[1], TEXTS[3], TEXTS[2]]
+        chunks = make_chunks(texts, "reuse.md")
+        fresh = DenseRetriever(exact_encoder(), tmp_path)
+        fresh.index(chunks)
+        reused = DenseRetriever(exact_encoder(), tmp_path)
+        reused.index(chunks)
+        for query in TEXTS:
+            before, after = fresh.retrieve(query, top_k=4), reused.retrieve(query, top_k=4)
+            assert ids(after) == ids(before)
+            assert [hit.score for hit in after] == [hit.score for hit in before]
+
+
+class StubCollection:
+    """Answers `get` like Chroma with a fixed result."""
+
+    def __init__(self, result: dict[str, Any]) -> None:
+        self.result = result
+
+    def get(self, **kwargs: Any) -> dict[str, Any]:
+        return self.result
+
+
+class TestLoadVectors:
+    def test_rows_follow_the_requested_order(self) -> None:
+        stub = StubCollection({"ids": ["b", "a"], "embeddings": [[0.0, 1.0], [1.0, 0.0]]})
+        rows = DenseRetriever._load(stub, ["a", "b"])  # type: ignore[arg-type]
+        assert rows.tolist() == [[1.0, 0.0], [0.0, 1.0]]
+        assert rows.dtype == "float32"
+
+    def test_no_embeddings(self) -> None:
+        stub = StubCollection({"ids": ["a"], "embeddings": None})
+        with pytest.raises(RetrievalError, match="no embeddings"):
+            DenseRetriever._load(stub, ["a"])  # type: ignore[arg-type]
+
+    def test_missing_chunk(self) -> None:
+        stub = StubCollection({"ids": ["a"], "embeddings": [[1.0, 0.0]]})
+        with pytest.raises(RetrievalError, match=r"lacks 1 chunks, e\.g\. b"):
+            DenseRetriever._load(stub, ["a", "b"])  # type: ignore[arg-type]
+
+    def test_chroma_read_failure_is_a_retrieval_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chunks = make_chunks(TEXTS, "read-fail.md")
+        DenseRetriever(exact_encoder(), tmp_path).index(chunks)
+
+        def broken_load(collection: Any, ids: Sequence[str]) -> None:
+            raise RuntimeError("index corrupt")
+
+        monkeypatch.setattr(DenseRetriever, "_load", staticmethod(broken_load))
+        with pytest.raises(RetrievalError, match="cannot build the Chroma index"):
+            DenseRetriever(exact_encoder(), tmp_path).index(chunks)
 
 
 class TestHybridRetriever:
