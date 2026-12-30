@@ -181,7 +181,15 @@ def test_guide_ships_with_the_package() -> None:
 
 def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -> None:
     from ragjury.dashboard import app as dashboard
-    from ragjury.dashboard.views import compare, home, judge, label, regressions, review
+    from ragjury.dashboard.views import (
+        compare,
+        home,
+        judge,
+        label,
+        regressions,
+        review,
+        slices,
+    )
 
     pages: list[tuple[object, str, str]] = []
     defaults: list[bool] = []
@@ -207,11 +215,12 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
         (home.render, "Home", "home"),
         (compare.render, "Compare", "compare"),
         (regressions.render, "Regressions", "regressions"),
+        (slices.render, "Slices", "slices"),
         (review.render, "Review", "review"),
         (label.render, "Label", "label"),
         (judge.render, "Judge", "judge"),
     ]
-    assert defaults == [True, False, False, False, False, False]
+    assert defaults == [True] + [False] * 6
     assert ran == [True]
 
 

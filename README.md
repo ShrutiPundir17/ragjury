@@ -330,6 +330,12 @@ correctly). It can also list every score drop, or the questions that were fixed.
 see the question, the expected answer, both runs' answers side by side, the judge's reasoning
 for that metric and, for recall, which chunks only one run retrieved.
 
+The **Slices** page shows where a run is weak: a heatmap of each gated metric (columns) by
+question type or by difficulty (rows), red to green, with each row's question count and the
+weakest cell named (at least 3 questions). Pick a second run to colour each cell by its change
+instead. Some cells are empty by design: recall needs gold passages, correctness applies to
+questions the docs answer, and refusal accuracy to questions that should be declined.
+
 It also has a **Judge** page that shows the saved reports in `docs/calibration/`
 (change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
 matrix as a heatmap (rows are you, columns the judge), every disagreement (click a row to read the judge's full
