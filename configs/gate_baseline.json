@@ -1,0 +1,811 @@
+{
+ "run_id": "run-20261221-073846-34fc",
+ "config_name": "baseline",
+ "config_hash": "5dc371a89d5f297dafd77aa5e9dfb7d7884098d34932c509f024ec5f95a61f4f",
+ "dataset_hash": "1dd7e38287cd4f28b2f3f053ae5750c7286ae9475c79c3141d0b7c23c09bcf01",
+ "corpus_hash": "00ed93136b125136d78cfbf1023b998ee0002cef1832de96b48ecbb7486957ea",
+ "k": 5,
+ "judge_model": "phi4:14b",
+ "questions": {
+  "h001": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.9401660063304007,
+   "cached": true
+  },
+  "h002": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.6536250002682209,
+   "cached": true
+  },
+  "h003": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.5880829994566739,
+   "cached": true
+  },
+  "h004": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.690207991283387,
+   "cached": true
+  },
+  "h005": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.59983303071931,
+   "cached": true
+  },
+  "h006": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.5271660047583282,
+   "cached": true
+  },
+  "h007": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.77812495874241,
+   "cached": true
+  },
+  "h008": {
+   "recall": null,
+   "faithfulness": 1.0,
+   "correctness": null,
+   "refusal": 0.0,
+   "latency_ms": 0.9533330448903143,
+   "cached": true
+  },
+  "h009": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.7368749938905239,
+   "cached": true
+  },
+  "h010": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.7864169892854989,
+   "cached": true
+  },
+  "h011": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.5565420142374933,
+   "cached": true
+  },
+  "h012": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.5427919677458704,
+   "cached": true
+  },
+  "h013": {
+   "recall": null,
+   "faithfulness": 1.0,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.5381250521168113,
+   "cached": true
+  },
+  "h014": {
+   "recall": null,
+   "faithfulness": 1.0,
+   "correctness": null,
+   "refusal": 0.0,
+   "latency_ms": 0.4907500115223229,
+   "cached": true
+  },
+  "h015": {
+   "recall": null,
+   "faithfulness": null,
+   "correctness": null,
+   "refusal": 1.0,
+   "latency_ms": 0.577750033698976,
+   "cached": true
+  },
+  "q001": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 3.9250419940799475,
+   "cached": true
+  },
+  "q002": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 3.228333021979779,
+   "cached": true
+  },
+  "q003": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 0.0,
+   "refusal": null,
+   "latency_ms": 3.492165997158736,
+   "cached": true
+  },
+  "q004": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 3.61204199725762,
+   "cached": true
+  },
+  "q005": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9894579998217523,
+   "cached": true
+  },
+  "q006": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.042832969687879,
+   "cached": true
+  },
+  "q007": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.0084580280818045,
+   "cached": true
+  },
+  "q008": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.2353750062175095,
+   "cached": true
+  },
+  "q009": {
+   "recall": 0.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.062791037838906,
+   "cached": true
+  },
+  "q010": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9490000084042549,
+   "cached": true
+  },
+  "q011": {
+   "recall": 0.0,
+   "faithfulness": null,
+   "correctness": 0.0,
+   "refusal": null,
+   "latency_ms": 2.3519579553976655,
+   "cached": true
+  },
+  "q012": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 2.181874995585531,
+   "cached": true
+  },
+  "q013": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 2.4016249808482826,
+   "cached": true
+  },
+  "q014": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 2.8040409670211375,
+   "cached": true
+  },
+  "q015": {
+   "recall": 0.0,
+   "faithfulness": 0.5,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.800708007067442,
+   "cached": true
+  },
+  "q016": {
+   "recall": 0.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.4875830383971334,
+   "cached": true
+  },
+  "q017": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.333791995421052,
+   "cached": true
+  },
+  "q018": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7217919919639826,
+   "cached": true
+  },
+  "q019": {
+   "recall": 0.0,
+   "faithfulness": null,
+   "correctness": 0.0,
+   "refusal": null,
+   "latency_ms": 0.6970830145291984,
+   "cached": true
+  },
+  "q020": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7845419459044933,
+   "cached": true
+  },
+  "q021": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.3546669506467879,
+   "cached": true
+  },
+  "q022": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.2599590118043125,
+   "cached": true
+  },
+  "q023": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.1023330152966082,
+   "cached": true
+  },
+  "q024": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.3597499928437173,
+   "cached": true
+  },
+  "q025": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.8065419970080256,
+   "cached": true
+  },
+  "q026": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9482080349698663,
+   "cached": true
+  },
+  "q027": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9332909830845892,
+   "cached": true
+  },
+  "q028": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.73516700649634,
+   "cached": true
+  },
+  "q029": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.6987500237300992,
+   "cached": true
+  },
+  "q030": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7693330408073962,
+   "cached": true
+  },
+  "q031": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.3213340425863862,
+   "cached": true
+  },
+  "q032": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9672080050222576,
+   "cached": true
+  },
+  "q033": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9399160044267774,
+   "cached": true
+  },
+  "q034": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.0035000159405172,
+   "cached": true
+  },
+  "q035": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.8906250004656613,
+   "cached": true
+  },
+  "q036": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9152920101769269,
+   "cached": true
+  },
+  "q037": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9778750245459378,
+   "cached": true
+  },
+  "q038": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.8532500360161066,
+   "cached": true
+  },
+  "q039": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.5576660041697323,
+   "cached": true
+  },
+  "q040": {
+   "recall": 0.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.6821660208515823,
+   "cached": true
+  },
+  "q041": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.1703339987434447,
+   "cached": true
+  },
+  "q042": {
+   "recall": 0.6666666666666666,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.1350419954396784,
+   "cached": true
+  },
+  "q043": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.203916035592556,
+   "cached": true
+  },
+  "q044": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.1314170551486313,
+   "cached": true
+  },
+  "q045": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7675000233575702,
+   "cached": true
+  },
+  "q046": {
+   "recall": 0.5,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.216208969708532,
+   "cached": true
+  },
+  "q047": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7715409738011658,
+   "cached": true
+  },
+  "q048": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.891875009983778,
+   "cached": true
+  },
+  "q049": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9279169607907534,
+   "cached": true
+  },
+  "q050": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.6680420483462512,
+   "cached": true
+  },
+  "q051": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 21917.180666991044,
+   "cached": false
+  },
+  "q052": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 0.0,
+   "refusal": null,
+   "latency_ms": 1.1241669999435544,
+   "cached": true
+  },
+  "q053": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9785000002011657,
+   "cached": true
+  },
+  "q054": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.9161249618045986,
+   "cached": true
+  },
+  "q055": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.5945839695632458,
+   "cached": true
+  },
+  "q056": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.6163749969564378,
+   "cached": true
+  },
+  "q057": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.6823330079205334,
+   "cached": true
+  },
+  "q058": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.5173330428078771,
+   "cached": true
+  },
+  "q059": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7054170127958059,
+   "cached": true
+  },
+  "q060": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7595830247737467,
+   "cached": true
+  },
+  "q061": {
+   "recall": 0.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.5453749801963568,
+   "cached": true
+  },
+  "q062": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7764999754726887,
+   "cached": true
+  },
+  "q063": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.1406249832361937,
+   "cached": true
+  },
+  "q064": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.0045419912785292,
+   "cached": true
+  },
+  "q065": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.005958009045571,
+   "cached": true
+  },
+  "q066": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 1.021042000502348,
+   "cached": true
+  },
+  "q067": {
+   "recall": 0.5,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.898041995242238,
+   "cached": true
+  },
+  "q068": {
+   "recall": 0.6666666666666666,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7692910148762167,
+   "cached": true
+  },
+  "q069": {
+   "recall": 0.5,
+   "faithfulness": 1.0,
+   "correctness": 0.0,
+   "refusal": null,
+   "latency_ms": 0.8859169902279973,
+   "cached": true
+  },
+  "q070": {
+   "recall": 0.5,
+   "faithfulness": 1.0,
+   "correctness": 0.0,
+   "refusal": null,
+   "latency_ms": 14889.572874992155,
+   "cached": false
+  },
+  "q071": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.5926250014454126,
+   "cached": true
+  },
+  "q072": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.6311250035651028,
+   "cached": true
+  },
+  "q073": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7241249550133944,
+   "cached": true
+  },
+  "q074": {
+   "recall": 0.6666666666666666,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7897500181570649,
+   "cached": true
+  },
+  "q075": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.6892500096000731,
+   "cached": true
+  },
+  "q076": {
+   "recall": 0.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7331249653361738,
+   "cached": true
+  },
+  "q077": {
+   "recall": 0.5,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.6600840133614838,
+   "cached": true
+  },
+  "q078": {
+   "recall": 0.3333333333333333,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.5341670475900173,
+   "cached": true
+  },
+  "q079": {
+   "recall": 0.6666666666666666,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.4700419958680868,
+   "cached": true
+  },
+  "q080": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.47454098239541054,
+   "cached": true
+  },
+  "q081": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.5333750159479678,
+   "cached": true
+  },
+  "q082": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.5716670420952141,
+   "cached": true
+  },
+  "q083": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7427090313285589,
+   "cached": true
+  },
+  "q084": {
+   "recall": 1.0,
+   "faithfulness": 1.0,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.8016669889912009,
+   "cached": true
+  },
+  "q085": {
+   "recall": 0.5,
+   "faithfulness": 0.5,
+   "correctness": 1.0,
+   "refusal": null,
+   "latency_ms": 0.7571249734610319,
+   "cached": true
+  }
+ }
+}
