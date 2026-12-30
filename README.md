@@ -316,6 +316,13 @@ runs of the same config. p95 latency counts only answers really generated, not o
 the LLM cache. The page reads the run store (`--db`, default `runs.db`) and the gate config
 (`--gate-config`, default `configs/gate.yaml`); it never writes to either.
 
+The **Compare** page puts two runs side by side: for each gated metric, both runs' means, the
+change on the questions both scored with its bootstrap 95% CI, and a paired permutation test.
+A change counts as better (green) or worse (red) only when the test finds it significant at
+the gate's alpha. A chart shows each change with its CI around zero, and a table lists the
+pipeline settings that differ, with every setting one click away. Warnings say when the runs
+used different judges, golden sets, corpora or cut-offs.
+
 It also has a **Judge** page that shows the saved reports in `docs/calibration/`
 (change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
 matrix as a heatmap (rows are you, columns the judge), every disagreement (click a row to read the judge's full

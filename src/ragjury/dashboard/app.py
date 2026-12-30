@@ -6,7 +6,7 @@ repository root. More pages join the navigation as the phases add them.
 
 import streamlit as st
 
-from ragjury.dashboard.views import home, judge, label, review
+from ragjury.dashboard.views import compare, home, judge, label, review
 
 
 def main() -> None:
@@ -14,6 +14,9 @@ def main() -> None:
     st.set_page_config(page_title="RAGJury", page_icon=":material/gavel:", layout="wide")
     pages = [
         st.Page(home.render, title="Home", url_path="home", icon=":material/home:", default=True),
+        st.Page(
+            compare.render, title="Compare", url_path="compare", icon=":material/compare_arrows:"
+        ),
         st.Page(review.render, title="Review", url_path="review", icon=":material/fact_check:"),
         st.Page(label.render, title="Label", url_path="label", icon=":material/rule:"),
         st.Page(judge.render, title="Judge", url_path="judge", icon=":material/balance:"),
