@@ -243,9 +243,10 @@ class DenseRetriever:
                 collection = client.create_collection(
                     name, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None
                 )
-                vectors = self._add(collection, chunks)
-            else:
-                vectors = self._load(collection, ids)
+                self._add(collection, chunks)
+            # Always score against Chroma's stored copies, which can differ from the
+            # embedder's output in the last bit, so a fresh and a reused index rank alike.
+            vectors = self._load(collection, ids)
         except RAGJuryError:  # e.g. a ProviderError from the embedder
             raise
         except Exception as exc:  # Chroma raises many library-specific errors
@@ -287,7 +288,7 @@ class DenseRetriever:
                 self._client = chromadb.PersistentClient(str(self.persist_dir), settings=settings)
         return self._client
 
-    def _add(self, collection: Collection, chunks: Sequence[Chunk]) -> Vectors:
+    def _add(self, collection: Collection, chunks: Sequence[Chunk]) -> None:
         vectors = self.embedder.embed_documents([chunk.text for chunk in chunks])
         for start in range(0, len(chunks), _CHROMA_BATCH):
             batch = chunks[start : start + _CHROMA_BATCH]
@@ -296,7 +297,6 @@ class DenseRetriever:
                 embeddings=vectors[start : start + len(batch)],
                 metadatas=[{"doc_id": chunk.doc_id, "index": chunk.index} for chunk in batch],
             )
-        return vectors
 
     @staticmethod
     def _load(collection: Collection, ids: Sequence[str]) -> Vectors:
