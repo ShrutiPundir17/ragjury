@@ -20,6 +20,7 @@ All notable changes are documented here. The format follows
 - The 50 human calibration labels (`data/labels/human_labels.jsonl`, 20 tuning and 30 held out, by one labeller) and the final held-out calibration report (`docs/calibration/heldout-phi4.json`), with `phi4:14b` and the v1 prompts: agreement 83/87/87% and Cohen's kappa 0.35/0.29/0.46 (faithfulness/relevance/correctness). README explains the low kappa (lopsided labels, 30 items) and the judge's known lenience on borderline answers.
 
 ### Changed
+- The embedder's tokenizer loads from the local Hugging Face cache first and downloads only when it is missing. A plain load asked the Hub for updates every time, about a second; the Drill-down page's first open drops from 2.1 s to 1.1 s with 20 stored runs, and runs and judge commands skip that network call too.
 - The default judge model is now `phi4:14b` instead of `llama3.1:8b`, chosen on the calibration tuning split: agreement with the human labels went from 80/95/70% to 100/95/85% (faithfulness/relevance/correctness) and correctness kappa from 0.38 to 0.55. `phi4:14b` misses 2 of the 10 Phase 4 fixture cases (`rel-2`, `corr-pass`, one level too strict); the fixtures are kept and the two cases are strict expected failures for that model. Reworded `llama3.1:8b` prompts (a negation rule, an extra-detail rule) were tried and dropped: each fixed some tuning cases and broke fixture cases. Judging is about three times slower. The held-out labels were not used.
 
 ### Documentation

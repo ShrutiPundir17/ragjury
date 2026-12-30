@@ -278,3 +278,25 @@ class TestModelTokenizer:
         monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", refuse)
         with pytest.raises(ProviderError, match="cannot load the tokenizer of missing/model"):
             ModelTokenizer("missing/model").token_spans("x")
+
+    @pytest.mark.real_tokenizer_loader
+    @pytest.mark.parametrize("cached", [True, False])
+    def test_load_prefers_the_local_copy(
+        self, monkeypatch: pytest.MonkeyPatch, cached: bool
+    ) -> None:
+        import transformers
+
+        calls: list[dict[str, Any]] = []
+
+        def load(name: str, **kwargs: Any) -> FakeHFTokenizer:
+            calls.append(kwargs)
+            if kwargs.get("local_files_only") and not cached:
+                raise OSError("not in the local cache")
+            return FakeHFTokenizer()
+
+        monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", load)
+        assert ModelTokenizer("some/model").token_spans("ab cd") == [(0, 2), (3, 5)]
+        # Cached: one local load, no Hub call. Missing: the local load fails, then it downloads.
+        assert calls == (
+            [{"local_files_only": True}] if cached else [{"local_files_only": True}, {}]
+        )
