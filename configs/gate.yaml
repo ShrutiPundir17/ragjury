@@ -1,0 +1,17 @@
+# Quality gate (plan, Phase 6). `ragjury gate` checks a run against these rules and exits 1
+# if any check fails. Write or refresh the baseline with `ragjury baseline <run-id>`.
+#
+# Floors always apply. A drop beyond max_drop fails only when the run shares at least
+# min_questions_for_test questions with the baseline and the drop is significant
+# (paired permutation test, p < alpha); on the 25-question smoke set drops are warnings.
+# Starting values from the plan; tighten them once the baseline is stable.
+baseline: gate_baseline.json # relative to this file
+alpha: 0.05
+min_questions_for_test: 50
+metrics:
+  recall: { floor: 0.75, max_drop: 0.05 } # recall@k over questions with gold spans
+  faithfulness: { floor: 0.80, max_drop: 0.05 }
+  correctness: { floor: 0.65, max_drop: 0.07 } # pass rate over answerable questions
+  refusal: { floor: 0.70, max_drop: 0.10 } # accuracy on questions that should be declined
+latency:
+  max_increase: 0.30 # p95, relative; skipped when answers came from the LLM cache

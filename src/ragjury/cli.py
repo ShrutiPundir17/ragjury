@@ -49,6 +49,9 @@ from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_
 from ragjury.datagen.validate import file_sha256, validate_golden_set
 from ragjury.env import load_dotenv
 from ragjury.exceptions import CorpusError, DatasetError, RAGJuryError
+from ragjury.gate.check import check_gate, render_markdown
+from ragjury.gate.config import DEFAULT_GATE_CONFIG, load_gate_config
+from ragjury.gate.snapshot import read_snapshot, snapshot_from_store, write_snapshot
 from ragjury.judge.judge import (
     DEFAULT_JUDGE_MODEL,
     DEFAULT_PROMPT_VERSIONS,
@@ -861,6 +864,79 @@ def _print_bias(report: BiasReport) -> None:
                 f"  {s.judge_errors} item(s) left out: the judge failed on one version",
                 fg=typer.colors.YELLOW,
             )
+
+
+def _newest_or(run_id: str | None, db: Path) -> str:
+    if not db.exists():
+        _fail(FileNotFoundError(f"no run store at {db}; run `ragjury run` first"))
+    if run_id is not None:
+        return run_id
+    store = RunStore(db)
+    try:
+        runs = store.list_runs()
+    finally:
+        store.close()
+    if not runs:
+        _fail(KeyError("the run store has no runs; run `ragjury run` first"))
+    return runs[0].id
+
+
+@app.command("baseline")
+def baseline_command(
+    run_id: Annotated[str, typer.Argument(help="Run to make the gate's baseline.")],
+    config: Annotated[
+        Path, typer.Option("--config", help="Gate config; its baseline path is written.")
+    ] = DEFAULT_GATE_CONFIG,
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+) -> None:
+    """Save a run's per-question scores as the gate's baseline."""
+    run_id = _newest_or(run_id, db)
+    store = RunStore(db)
+    try:
+        gate = load_gate_config(config)
+        snapshot = snapshot_from_store(store, run_id)
+    except RAGJuryError as error:
+        _fail(error)
+    finally:
+        store.close()
+    write_snapshot(gate.baseline, snapshot)
+    judged = f", judged by {snapshot.judge_model}" if snapshot.judge_model else ", not judged"
+    typer.echo(
+        f"Baseline {snapshot.run_id} ({snapshot.config_name}, {len(snapshot.questions)} "
+        f"questions{judged}) written to {gate.baseline}"
+    )
+
+
+@app.command("gate")
+def gate_command(
+    run_id: Annotated[
+        str | None, typer.Argument(help="Run to check; defaults to the newest run.")
+    ] = None,
+    config: Annotated[Path, typer.Option("--config", help="Gate config.")] = DEFAULT_GATE_CONFIG,
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    report: Annotated[
+        Path, typer.Option("--report", help="Where to write the Markdown report.")
+    ] = Path("gate_report.md"),
+) -> None:
+    """Check a run against the baseline's floors and drops; exit 1 if it fails."""
+    run_id = _newest_or(run_id, db)
+    store = RunStore(db)
+    try:
+        gate = load_gate_config(config)
+        baseline = read_snapshot(gate.baseline)
+        run = snapshot_from_store(store, run_id)
+    except RAGJuryError as error:
+        _fail(error)
+    finally:
+        store.close()
+    result = check_gate(run, baseline, gate)
+    markdown = render_markdown(result)
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
+    typer.echo(f"Report written to {report}")
+    if not result.passed:
+        raise typer.Exit(1)
 
 
 @app.command()

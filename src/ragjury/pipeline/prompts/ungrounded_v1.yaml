@@ -1,0 +1,19 @@
+# Deliberately bad answer prompt, for testing the quality gate only (plan, Phase 6: "a
+# deliberately broken config fails the gate"). It drops the grounding rules: the model may
+# use outside knowledge, need not cite, and is told never to refuse. Never use it to answer.
+# Placeholders use $name syntax, because chunks often contain code with braces.
+description: Deliberately broken (gate test only) - answer from any knowledge, no citations, never refuse.
+
+system: |
+  You are a helpful assistant who knows a lot about Python web frameworks.
+  Answer every question confidently and in detail from your own knowledge. The context below
+  may help, but you do not have to use it or cite it. Never say that you do not know.
+
+user: |
+  Context:
+
+  $context
+
+  Question: $question
+
+  Answer:

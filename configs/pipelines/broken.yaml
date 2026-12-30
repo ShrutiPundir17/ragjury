@@ -1,0 +1,16 @@
+# Deliberately broken pipeline, to prove the quality gate fails a real regression (plan,
+# Phase 6 "Done when"). Two changes from the baseline: top_k 1, so each answer sees one
+# passage, and the ungrounded_v1 prompt, which lets the model answer from outside knowledge,
+# skip citations and never refuse. Never use it for anything else.
+name: broken
+chunker: recursive
+chunk_size: 512
+overlap: 64
+embedder: BAAI/bge-small-en-v1.5
+retriever: dense
+top_k: 1
+reranker: null
+generator_model: qwen2.5:7b-instruct
+prompt_id: ungrounded_v1
+temperature: 0
+seed: 42
