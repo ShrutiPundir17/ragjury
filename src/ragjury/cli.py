@@ -22,6 +22,7 @@ from ragjury.analysis.calibration import (
     in_split,
     judge_items,
 )
+from ragjury.analysis.cost import DEFAULT_PRICES
 from ragjury.config import PipelineConfig, load_config
 from ragjury.corpus import fetch_corpus, load_source
 from ragjury.datagen.generate import (
@@ -957,6 +958,9 @@ def dashboard(
     gate_config: Annotated[
         Path, typer.Option("--gate-config", help="Gate config, for the Home page's verdict.")
     ] = DEFAULT_GATE_CONFIG,
+    prices: Annotated[
+        Path, typer.Option("--prices", help="Reference API price, for the Pareto page's costs.")
+    ] = DEFAULT_PRICES,
     port: Annotated[int, typer.Option("--port", help="Port to serve on.")] = 8501,
 ) -> None:
     """Open the Streamlit dashboard in your browser."""
@@ -969,6 +973,7 @@ def dashboard(
         "RAGJURY_CALIBRATION_DIR": str(calibration_dir.resolve()),
         "RAGJURY_DB": str(db.resolve()),
         "RAGJURY_GATE_CONFIG": str(gate_config.resolve()),
+        "RAGJURY_PRICES": str(prices.resolve()),
     }
     command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
     # Localhost only: the Review and Label pages write files, so it must not be reachable from the

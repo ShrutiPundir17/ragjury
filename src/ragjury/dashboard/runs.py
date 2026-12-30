@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import streamlit as st
 
+from ragjury.analysis.cost import DEFAULT_PRICES, Price, load_price
 from ragjury.analysis.regressions import Outcome, outcome_from_result
 from ragjury.datagen.review import DEFAULT_CORPUS_DIR
 from ragjury.datagen.schema import GoldenQuestion, read_questions
@@ -52,6 +53,11 @@ class RunInfo:
 def corpus_dir() -> Path:
     """The corpus folder: ``RAGJURY_CORPUS_DIR``, else ``data/corpus/fastapi``."""
     return Path(os.environ.get("RAGJURY_CORPUS_DIR") or DEFAULT_CORPUS_DIR)
+
+
+def prices_path() -> Path:
+    """The reference price file: ``RAGJURY_PRICES``, else ``configs/prices.yaml``."""
+    return Path(os.environ.get("RAGJURY_PRICES") or DEFAULT_PRICES)
 
 
 def db_path() -> Path:
@@ -232,3 +238,24 @@ def load_chunks(
     except (CorpusError, ConfigError) as exc:
         return str(exc)
     return {chunk.chunk_id: chunk for chunk in chunks}
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def load_tokens(path: str, stamp: float, run_id: str) -> list[tuple[int | None, int | None]]:
+    """Each answer's generator tokens in and out. ``stamp`` only keys the cache."""
+    del stamp
+    store = RunStore(Path(path))
+    try:
+        return [(r.tokens_in, r.tokens_out) for r in store.results(run_id)]
+    finally:
+        store.close()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def load_reference_price(path: str, stamp: float) -> Price | str:
+    """The reference price, or an error message. ``stamp`` only keys the cache."""
+    del stamp
+    try:
+        return load_price(Path(path))
+    except ConfigError as exc:
+        return str(exc)

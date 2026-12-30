@@ -343,6 +343,15 @@ marked. Gold passages that no chunk reached are listed below them. Chunk text is
 from the corpus with the run's own config (a few seconds the first time), so it needs the
 corpus the run used; `?run=<id>&question=<id>` in the URL opens a given question.
 
+The **Pareto** page plots every judged run's correctness pass rate against its estimated
+cost per 100 questions, and against its p95 latency, and joins the runs no other run beats
+on both (the Pareto front). Runs are free locally, so cost is an estimate: the generator's
+tokens at the list price in `configs/prices.yaml` (change it with `--prices`). That price is
+Qwen3.5 9B on Together AI, the closest publicly priced model to `qwen2.5:7b-instruct`.
+Every run is priced alike, so another price rescales the costs but never reorders the runs.
+Latency counts only answers really generated, so runs answered mostly from the LLM cache
+have none and are listed but not plotted.
+
 It also has a **Judge** page that shows the saved reports in `docs/calibration/`
 (change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
 matrix as a heatmap (rows are you, columns the judge), every disagreement (click a row to read the judge's full

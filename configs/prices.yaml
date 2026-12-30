@@ -1,0 +1,15 @@
+# Reference price for the dashboard's cost estimate (Pareto page).
+#
+# Every run uses a local model through Ollama and costs nothing. To compare configs by
+# cost, each run's generator tokens are priced as if the answers came from a hosted API.
+# Only generator tokens count (judging is evaluation, not serving), and cached answers
+# count at full price, since a deployment pays for every answer.
+#
+# No host publishes a price for qwen2.5:7b-instruct itself, so this is the closest
+# publicly priced model: the same family at a similar size. Every run is priced alike,
+# so a different price rescales all costs together and never reorders the runs.
+model: Qwen3.5 9B (Together AI serverless)
+input_per_million: 0.17
+output_per_million: 0.25
+source: https://www.together.ai/pricing
+checked: 2026-12-30
