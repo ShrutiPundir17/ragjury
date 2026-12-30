@@ -354,6 +354,24 @@ writes `gate_report.md`, the Markdown table that the PR comment will use:
 The report also notes anything that makes two runs hard to compare: a different judge
 model, corpus, golden set or retrieval cut-off.
 
+### Proof that the gate works
+
+Both runs below are 100 questions, judged by `phi4:14b`, against the committed baseline:
+
+| Run | Result | Why |
+|---|---|---|
+| Identical rerun of the baseline ([report](docs/gate/identical-rerun.md)) | ✅ passed, exit 0 | No metric fell |
+| Deliberately broken config, `configs/pipelines/broken.yaml` ([report](docs/gate/broken-config.md)) | ❌ failed, exit 1 | Recall@1 0.573, faithfulness 0.734 and refusal accuracy 0.133 are below their floors; each drop against the baseline is significant (p < 0.001) |
+
+The broken config changes two things: `top_k` 1 and the `ungrounded_v1` prompt, which lets the
+model answer from outside knowledge and never refuse. Correctness fell too (0.929 to
+0.859), just past its allowed 0.07, but with p = 0.057 the gate lists it as a warning rather
+than a failure: the significance test at work.
+
+The rerun was not byte-identical: one of 100 answers (q070) came out of the LLM cache with
+slightly different wording from the baseline's stored answer, and its correctness verdict
+rose from partial to pass. A rise never fails the gate.
+
 ## Development
 
 ```bash

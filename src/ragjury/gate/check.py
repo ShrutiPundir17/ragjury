@@ -125,28 +125,31 @@ def check_metric(
         return replace(check, status="fail", reason=f"the run has no {metric} scores{hint}")
     value = bootstrap_ci(values)
     check = replace(check, value=value)
+    # The comparison with the baseline is shown even when the floor fails: the PR comment
+    # should say how far a metric fell, not only that it is below the floor.
+    _, base, cand = pair_by_question(_scores(baseline, metric), _scores(run, metric))
+    if base:
+        base_mean, cand_mean = float(np.mean(base)), float(np.mean(cand))
+        p = paired_permutation_test(base, cand, alternative="less").p_value
+        check = replace(
+            check,
+            baseline=base_mean,
+            candidate=cand_mean,
+            change=cand_mean - base_mean,
+            p_value=p,
+            paired=len(base),
+        )
     if value.mean < floor:
         return replace(
             check, status="fail", reason=f"{value.mean:.3f} is below the floor {floor:g}"
         )
-    _, base, cand = pair_by_question(_scores(baseline, metric), _scores(run, metric))
     if not base:
         reason = "above the floor; no shared scored questions with the baseline to compare"
         return replace(check, reason=reason)
-    base_mean, cand_mean = float(np.mean(base)), float(np.mean(cand))
-    p = paired_permutation_test(base, cand, alternative="less").p_value
-    check = replace(
-        check,
-        baseline=base_mean,
-        candidate=cand_mean,
-        change=cand_mean - base_mean,
-        p_value=p,
-        paired=len(base),
-    )
     drop = base_mean - cand_mean
     if drop <= max_drop + 1e-12:
         return replace(check, reason=f"above the floor; no drop beyond the allowed {max_drop:g}")
-    what = f"dropped {drop:.3f} (allowed {max_drop:g}), p = {p:.3f}"
+    what = f"dropped {drop:.3f} (allowed {max_drop:g}), p {_p(p) if p < 0.001 else f'= {p:.3f}'}"
     if rule == "floors only":
         return replace(
             check, status="warn", reason=f"{what}; too few shared questions to test, so a warning"
@@ -239,6 +242,10 @@ def _num(value: float | None, pattern: str = ".3f") -> str:
     return "n/a" if value is None else format(value, pattern)
 
 
+def _p(value: float | None) -> str:
+    return "<0.001" if value is not None and value < 0.001 else _num(value)
+
+
 def render_markdown(report: GateReport) -> str:
     """The gate report as Markdown, for ``gate_report.md`` and the PR comment."""
     run, base = report.run, report.baseline
@@ -283,7 +290,7 @@ def render_markdown(report: GateReport) -> str:
             change = _num(c.change, "+.3f")
         lines.append(
             f"| {_name(c.metric, run.k)} | {value} | {_num(c.floor, 'g')} | {pair} | {change} "
-            f"| {_num(c.p_value)} | {_ICON[c.status]} |"
+            f"| {_p(c.p_value)} | {_ICON[c.status]} |"
         )
     lines += ["", *[f"- **{_name(c.metric, run.k)}:** {c.reason}" for c in report.checks]]
     if report.notes:

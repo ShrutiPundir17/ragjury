@@ -214,6 +214,10 @@ def test_below_the_floor_fails_even_on_the_smoke_set() -> None:
     assert report.rule == "floors only" and not report.passed
     recall = report.checks[0]
     assert recall.status == "fail" and "below the floor 0.75" in recall.reason
+    # The comparison with the baseline is still reported.
+    assert recall.baseline == pytest.approx(0.9) and recall.candidate == pytest.approx(0.6)
+    assert recall.change == pytest.approx(-0.3) and recall.paired == 20
+    assert recall.p_value is not None and recall.p_value < 0.001
 
 
 def test_significant_drop_fails_on_the_full_set() -> None:
@@ -325,7 +329,8 @@ def test_markdown_report() -> None:
     assert "| Recall@5 | 0.800 [" in text and "| 0.9 → 0.800 (n=60) | -0.100 |" not in text
     assert "| 0.900 → 0.800 (n=60) | -0.100 |" in text and "❌ fail |" in text
     assert "| p95 latency | n/a | n/a | n/a | n/a | n/a | ⚪ skipped |" in text
-    assert "- **Recall@5:** dropped 0.100 (allowed 0.05)" in text
+    assert "- **Recall@5:** dropped 0.100 (allowed 0.05), p <0.001" in text
+    assert "| -0.100 | <0.001 | ❌ fail |" in text
     passed = render_markdown(check_gate(snap(20, run_id="x"), snap(20), CONFIG))
     assert "✅ passed" in passed and "floors only: 30 shared questions" in passed
 
