@@ -8,6 +8,7 @@ that should be declined. A cell with no such question has no mean. Everything he
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -90,7 +91,8 @@ def slice_scores(
     for group in group_order(groups, order):
         for metric in metrics:
             scores = values.get((group, metric), [])
-            mean = sum(scores) / len(scores) if scores else None
+            # fsum is exact, so a mean is the same on every Python version (3.12 changed sum).
+            mean = math.fsum(scores) / len(scores) if scores else None
             cells.append(Cell(group, metric, mean, len(scores)))
     return cells
 
@@ -113,6 +115,14 @@ def slice_changes(before: Sequence[Cell], after: Sequence[Cell]) -> list[CellCha
 
 
 def weakest(cells: Sequence[Cell], min_n: int = 3) -> Cell | None:
-    """The cell with the lowest mean among those with at least ``min_n`` questions."""
-    scored = [c for c in cells if c.mean is not None and c.n >= min_n]
-    return min(scored, key=lambda c: (c.mean, c.group, c.metric)) if scored else None
+    """The cell with the lowest mean among those with at least ``min_n`` questions.
+
+    Means equal to 9 decimals tie; a tie goes to the cell with more questions, the
+    better-supported weakness, then to the first slice and metric by name.
+    """
+    scored = [(c, c.mean) for c in cells if c.mean is not None and c.n >= min_n]
+    if not scored:
+        return None
+    return min(
+        scored, key=lambda pair: (round(pair[1], 9), -pair[0].n, pair[0].group, pair[0].metric)
+    )[0]

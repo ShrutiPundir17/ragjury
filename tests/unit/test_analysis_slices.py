@@ -78,5 +78,15 @@ def test_weakest_needs_enough_questions() -> None:
     ]
     low = weakest(cells)
     assert low is not None
-    assert (low.group, low.metric) == ("b", "recall")
+    # a has too few questions; b and c tie at 0.4 and c, with more questions, wins.
+    assert (low.group, low.metric) == ("c", "faithfulness")
     assert weakest(cells, min_n=10) is None
+
+
+def test_weakest_ties_go_to_the_larger_slice() -> None:
+    # 0.4 averaged over 4 and over 6 questions can differ in the last bit.
+    cells = [Cell("hard", "recall", 0.4, 4), Cell("easy", "recall", 2.4 / 6, 6)]
+    low = weakest(cells)
+    assert low is not None
+    assert low.group == "easy"
+    assert weakest(list(reversed(cells))) == low
