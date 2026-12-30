@@ -32,6 +32,7 @@ class RunInfo:
     judge_model: str | None
     n_questions: int
     status: str
+    config_json: str = "{}"
 
     @property
     def label(self) -> str:
@@ -81,6 +82,7 @@ def load_runs(path: str, stamp: float) -> list[RunInfo]:
             judge_model=run.judge_model,
             n_questions=run.n_questions,
             status=run.status,
+            config_json=run.config_json,
         )
         for run in runs
         if run.status == "completed"
