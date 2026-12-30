@@ -309,7 +309,14 @@ single borderline verdict should not be trusted on its own; run-level averages a
 
 ## See it on the dashboard
 
-`ragjury dashboard` has a **Judge** page that shows the saved reports in `docs/calibration/`
+`ragjury dashboard` opens on the **Home** page: the newest run (pick any completed run), whether
+it passes the quality gate against the committed baseline, and a tile per gated metric with
+its 95% confidence interval, its change against the baseline and a trend line over the last 20
+runs of the same config. p95 latency counts only answers really generated, not ones served from
+the LLM cache. The page reads the run store (`--db`, default `runs.db`) and the gate config
+(`--gate-config`, default `configs/gate.yaml`); it never writes to either.
+
+It also has a **Judge** page that shows the saved reports in `docs/calibration/`
 (change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
 matrix as a heatmap (rows are you, columns the judge), every disagreement (click a row to read the judge's full
 reasoning), and the bias test results with each changed verdict. It only reads the JSON
