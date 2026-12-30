@@ -159,7 +159,7 @@ def check_metric(
     return replace(check, status="warn", reason=f"{what}: not significant at alpha {alpha:g}")
 
 
-def _live_latencies(snapshot: RunSnapshot) -> list[float] | None:
+def live_latencies(snapshot: RunSnapshot) -> list[float] | None:
     """Latencies of answers not served from the cache, or None if most were cached."""
     timed = [q for q in snapshot.questions.values() if q.latency_ms is not None]
     live = [q.latency_ms for q in timed if q.cached is False and q.latency_ms is not None]
@@ -173,7 +173,7 @@ def check_latency(
 ) -> MetricCheck:
     """Compare p95 latency of the answers that were really generated."""
     check = MetricCheck("latency_p95", "pass", "", max_drop=rule.max_increase)
-    run_live, base_live = _live_latencies(run), _live_latencies(baseline)
+    run_live, base_live = live_latencies(run), live_latencies(baseline)
     if run_live is None or base_live is None:
         which = "the run" if run_live is None else "the baseline"
         reason = f"most answers in {which} came from the LLM cache, so their latency is not real"
@@ -234,7 +234,8 @@ def check_gate(run: RunSnapshot, baseline: RunSnapshot, config: GateConfig) -> G
     )
 
 
-def _name(metric: str, k: int) -> str:
+def metric_name(metric: str, k: int) -> str:
+    """The display name of a gated metric, with the run's cut-off for recall."""
     return f"Recall@{k}" if metric == "recall" else METRIC_NAMES.get(metric, metric)
 
 
@@ -288,11 +289,12 @@ def render_markdown(report: GateReport) -> str:
                 else f"{c.baseline:.3f} → {_num(c.candidate)} (n={c.paired})"
             )
             change = _num(c.change, "+.3f")
+        name = metric_name(c.metric, run.k)
         lines.append(
-            f"| {_name(c.metric, run.k)} | {value} | {_num(c.floor, 'g')} | {pair} | {change} "
+            f"| {name} | {value} | {_num(c.floor, 'g')} | {pair} | {change} "
             f"| {_p(c.p_value)} | {_ICON[c.status]} |"
         )
-    lines += ["", *[f"- **{_name(c.metric, run.k)}:** {c.reason}" for c in report.checks]]
+    lines += ["", *[f"- **{metric_name(c.metric, run.k)}:** {c.reason}" for c in report.checks]]
     if report.notes:
         lines += ["", "Notes:", "", *[f"- {note}" for note in report.notes]]
     return "\n".join(lines) + "\n"

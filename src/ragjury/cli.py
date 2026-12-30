@@ -955,6 +955,10 @@ def dashboard(
         Path,
         typer.Option("--calibration-dir", help="Folder with calibration and bias reports."),
     ] = DEFAULT_REPORTS_DIR,
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    gate_config: Annotated[
+        Path, typer.Option("--gate-config", help="Gate config, for the Home page's verdict.")
+    ] = DEFAULT_GATE_CONFIG,
     port: Annotated[int, typer.Option("--port", help="Port to serve on.")] = 8501,
 ) -> None:
     """Open the Streamlit dashboard in your browser."""
@@ -965,6 +969,8 @@ def dashboard(
         "RAGJURY_CORPUS_DIR": str(corpus.resolve()),
         "RAGJURY_LABELS_DIR": str(labels_dir.resolve()),
         "RAGJURY_CALIBRATION_DIR": str(calibration_dir.resolve()),
+        "RAGJURY_DB": str(db.resolve()),
+        "RAGJURY_GATE_CONFIG": str(gate_config.resolve()),
     }
     command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
     # Localhost only: the Review and Label pages write files, so it must not be reachable from the

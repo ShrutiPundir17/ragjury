@@ -19,6 +19,7 @@ from ragjury.datagen.schema import (
     write_questions,
 )
 from ragjury.pipeline.loaders import load_corpus
+from tests.apptest import open_page
 
 DOC = "# CORS\n\nUse CORSMiddleware to allow requests from other origins.\n"
 SPAN = "Use CORSMiddleware to allow requests from other origins."
@@ -186,13 +187,15 @@ def test_missing_corpus_still_shows_the_span(
 def test_app_entry_point_runs(paths: ReviewPaths) -> None:
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not app.exception
+    open_page(app, "review").run()
+    assert not app.exception
     assert app.title[0].value == "Review golden-set candidates"
 
 
 def test_entry_point_keeps_the_page_after_a_click(paths: ReviewPaths) -> None:
     # Regression: a `pages/` folder next to app.py made Streamlit's older multipage
     # system take over on the rerun after a click, leaving an empty page.
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app = open_page(AppTest.from_file(str(APP), default_timeout=30).run(), "review").run()
     _button(app, "Next ▶").click().run()
     assert not app.exception
     assert _question(app) == "Question cand-b?"
