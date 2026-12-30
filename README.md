@@ -323,6 +323,13 @@ the gate's alpha. A chart shows each change with its CI around zero, and a table
 pipeline settings that differ, with every setting one click away. Warnings say when the runs
 used different judges, golden sets, corpora or cut-offs.
 
+The **Regressions** page lists the questions that got worse from run A to run B, the biggest
+drop first: every question-metric pair that went from pass to fail (recall: a gold passage
+retrieved; faithfulness: 0.8 or above; correctness: a pass verdict; refusal: declined
+correctly). It can also list every score drop, or the questions that were fixed. Click a row to
+see the question, the expected answer, both runs' answers side by side, the judge's reasoning
+for that metric and, for recall, which chunks only one run retrieved.
+
 It also has a **Judge** page that shows the saved reports in `docs/calibration/`
 (change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
 matrix as a heatmap (rows are you, columns the judge), every disagreement (click a row to read the judge's full
