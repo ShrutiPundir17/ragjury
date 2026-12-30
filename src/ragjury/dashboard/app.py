@@ -12,6 +12,7 @@ from ragjury.dashboard.views import (
     home,
     judge,
     label,
+    pareto,
     regressions,
     review,
     slices,
@@ -36,6 +37,7 @@ def main() -> None:
         st.Page(
             drilldown.render, title="Drill-down", url_path="drilldown", icon=":material/zoom_in:"
         ),
+        st.Page(pareto.render, title="Pareto", url_path="pareto", icon=":material/scatter_plot:"),
         st.Page(review.render, title="Review", url_path="review", icon=":material/fact_check:"),
         st.Page(label.render, title="Label", url_path="label", icon=":material/rule:"),
         st.Page(judge.render, title="Judge", url_path="judge", icon=":material/balance:"),

@@ -25,6 +25,7 @@ def add_run(
     hit: float = 1.0,
     correctness: str | None = None,
     answer: str = "An answer.",
+    tokens: tuple[int, int] | None = None,
 ) -> None:
     """A run of 10 answerable questions and 2 that should be declined.
 
@@ -61,6 +62,8 @@ def add_run(
             retrieved_ids=f'["{"doc" if hit else "other"}.md#chunk_{i}"]',
             latency_ms=1000.0 + 100 * i,
             cached=cached,
+            tokens_in=tokens[0] if tokens else None,
+            tokens_out=tokens[1] if tokens else None,
         )
         for i in range(10)
     ]

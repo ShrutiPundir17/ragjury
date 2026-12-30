@@ -187,6 +187,7 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
         home,
         judge,
         label,
+        pareto,
         regressions,
         review,
         slices,
@@ -218,11 +219,12 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
         (regressions.render, "Regressions", "regressions"),
         (slices.render, "Slices", "slices"),
         (drilldown.render, "Drill-down", "drilldown"),
+        (pareto.render, "Pareto", "pareto"),
         (review.render, "Review", "review"),
         (label.render, "Label", "label"),
         (judge.render, "Judge", "judge"),
     ]
-    assert defaults == [True] + [False] * 7
+    assert defaults == [True] + [False] * 8
     assert ran == [True]
 
 
