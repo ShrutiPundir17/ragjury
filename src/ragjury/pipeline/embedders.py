@@ -248,7 +248,14 @@ class ModelTokenizer:
             try:
                 from transformers import AutoTokenizer
 
-                self._tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+                # The local copy first: a plain load asks the Hugging Face Hub for updates
+                # every time, which takes about a second. Download only when it is missing.
+                try:
+                    self._tokenizer = AutoTokenizer.from_pretrained(
+                        self.model_name, local_files_only=True
+                    )
+                except OSError:
+                    self._tokenizer = AutoTokenizer.from_pretrained(self.model_name)
             except Exception as exc:  # download, file and config errors all end up here
                 msg = f"cannot load the tokenizer of {self.model_name}: {exc}"
                 raise ProviderError(msg) from exc
