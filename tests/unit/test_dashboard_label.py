@@ -183,6 +183,7 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
     from ragjury.dashboard import app as dashboard
     from ragjury.dashboard.views import (
         compare,
+        drilldown,
         home,
         judge,
         label,
@@ -216,11 +217,12 @@ def test_entry_point_registers_the_label_page(monkeypatch: pytest.MonkeyPatch) -
         (compare.render, "Compare", "compare"),
         (regressions.render, "Regressions", "regressions"),
         (slices.render, "Slices", "slices"),
+        (drilldown.render, "Drill-down", "drilldown"),
         (review.render, "Review", "review"),
         (label.render, "Label", "label"),
         (judge.render, "Judge", "judge"),
     ]
-    assert defaults == [True] + [False] * 6
+    assert defaults == [True] + [False] * 7
     assert ran == [True]
 
 

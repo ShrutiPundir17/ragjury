@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from ragjury import cli
 from ragjury.config import PipelineConfig
-from ragjury.exceptions import ConfigError, ProviderError
+from ragjury.exceptions import ConfigError, CorpusError, ProviderError
 from ragjury.pipeline.base import (
     Answer,
     RAGPipeline,
@@ -19,6 +19,7 @@ from ragjury.pipeline.base import (
     build_pipeline,
     cited_contexts,
     effective_chunk_config,
+    stored_run_chunks,
 )
 from ragjury.pipeline.chunkers import Chunk, RegexTokenizer
 from ragjury.pipeline.generators import REFUSAL, LLMGenerator
@@ -214,3 +215,31 @@ class TestAskCommand:
         code, output = self.run("q", "--config", str(bad), "--corpus", str(corpus))
         assert code == 1
         assert "invalid config" in output
+
+
+class TestStoredRunChunks:
+    def test_rebuilds_the_runs_chunks(self, corpus: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from ragjury.pipeline import base
+        from ragjury.pipeline.loaders import corpus_hash, load_corpus
+
+        def fake(config: PipelineConfig, root: Path, **_: object) -> list[Chunk]:
+            return build_chunks(config, root, RegexTokenizer())
+
+        monkeypatch.setattr(base, "pipeline_chunks", fake)
+        config = PipelineConfig(chunk_size=64, overlap=8)
+        chunks = stored_run_chunks(
+            config.model_dump_json(), corpus_hash(load_corpus(corpus)), corpus
+        )
+        assert chunks == build_chunks(config, corpus, RegexTokenizer())
+
+    def test_missing_or_changed_corpus(self, corpus: Path, tmp_path: Path) -> None:
+        with pytest.raises(CorpusError, match="not found"):
+            stored_run_chunks("{}", "h", tmp_path / "nowhere")
+        with pytest.raises(CorpusError, match="changed since run r1"):
+            stored_run_chunks("{}", "old-hash", corpus, run_name="run r1")
+
+    def test_invalid_stored_config(self, corpus: Path) -> None:
+        from ragjury.pipeline.loaders import corpus_hash, load_corpus
+
+        with pytest.raises(ConfigError, match="not valid"):
+            stored_run_chunks('{"top_k": 0}', corpus_hash(load_corpus(corpus)), corpus)

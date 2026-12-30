@@ -1,6 +1,8 @@
 """Show stored text exactly as written inside Streamlit's Markdown elements."""
 
+import html
 import re
+from collections.abc import Sequence
 
 _CODE_SPAN = re.compile(r"(`+)(.+?)\1", re.DOTALL)
 _PUNCTUATION = re.compile(r"([!-/:-@\[-`{-~])")
@@ -22,4 +24,19 @@ def literal_markdown(text: str) -> str:
         parts.append(match.group(0))
         position = match.end()
     parts.append(_PUNCTUATION.sub(r"\\\1", text[position:]))
+    return "".join(parts)
+
+
+def highlighted_html(text: str, ranges: Sequence[tuple[int, int]]) -> str:
+    """``text`` as escaped HTML with each ``[start, end)`` range wrapped in ``<mark>``.
+
+    ``ranges`` must be sorted and must not overlap, as `gold_ranges` returns them.
+    """
+    parts: list[str] = []
+    position = 0
+    for start, end in ranges:
+        parts.append(html.escape(text[position:start]))
+        parts.append(f"<mark>{html.escape(text[start:end])}</mark>")
+        position = end
+    parts.append(html.escape(text[position:]))
     return "".join(parts)

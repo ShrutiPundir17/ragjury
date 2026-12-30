@@ -17,11 +17,14 @@ import numpy as np
 import streamlit as st
 
 from ragjury.analysis.regressions import Outcome, outcome_from_result
+from ragjury.datagen.review import DEFAULT_CORPUS_DIR
 from ragjury.datagen.schema import GoldenQuestion, read_questions
-from ragjury.exceptions import DatasetError
+from ragjury.exceptions import ConfigError, CorpusError, DatasetError
 from ragjury.gate.check import live_latencies
 from ragjury.gate.config import DEFAULT_GATE_CONFIG
 from ragjury.gate.snapshot import RunSnapshot, snapshot_from_store
+from ragjury.pipeline.base import stored_run_chunks
+from ragjury.pipeline.chunkers import Chunk
 from ragjury.store.db import DEFAULT_DB_PATH, RunStore
 
 
@@ -38,11 +41,17 @@ class RunInfo:
     status: str
     config_json: str = "{}"
     dataset_path: str = ""
+    corpus_hash: str = ""
 
     @property
     def label(self) -> str:
         """``run id · config · date``, for pickers."""
         return f"{self.id} · {self.config_name} · {self.created_at:%Y-%m-%d %H:%M}"
+
+
+def corpus_dir() -> Path:
+    """The corpus folder: ``RAGJURY_CORPUS_DIR``, else ``data/corpus/fastapi``."""
+    return Path(os.environ.get("RAGJURY_CORPUS_DIR") or DEFAULT_CORPUS_DIR)
 
 
 def db_path() -> Path:
@@ -89,6 +98,7 @@ def load_runs(path: str, stamp: float) -> list[RunInfo]:
             status=run.status,
             config_json=run.config_json,
             dataset_path=run.dataset_path,
+            corpus_hash=run.corpus_hash,
         )
         for run in runs
         if run.status == "completed"
@@ -143,6 +153,11 @@ class QuestionDetail:
     retrieved_ids: tuple[str, ...]
     error: str | None
     verdicts: dict[str, Verdict] = field(default_factory=dict)
+    citations: tuple[str, ...] = ()
+    latency_ms: float | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    cached: bool = False
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -177,6 +192,11 @@ def load_detail(path: str, stamp: float, run_id: str, question_id: str) -> Quest
         retrieved_ids=tuple(json.loads(result.retrieved_ids or "[]")),
         error=result.error,
         verdicts=verdicts,
+        citations=tuple(json.loads(result.citations or "[]")),
+        latency_ms=result.latency_ms,
+        tokens_in=result.tokens_in,
+        tokens_out=result.tokens_out,
+        cached=bool(result.cached),
     )
 
 
@@ -196,3 +216,19 @@ def load_questions(path: str, stamp: float) -> dict[str, GoldenQuestion]:
 def file_stamp(path: Path) -> float:
     """The file's modification time, or 0 if it does not exist."""
     return path.stat().st_mtime if path.exists() else 0.0
+
+
+@st.cache_data(show_spinner="Rebuilding the run's chunks…", max_entries=4)
+def load_chunks(
+    corpus: str, stamp: float, config_json: str, corpus_hash: str
+) -> dict[str, Chunk] | str:
+    """A run's chunks by id, rebuilt from the corpus; an error message if that cannot be done.
+
+    ``stamp`` only keys the cache (the corpus folder's modification time).
+    """
+    del stamp
+    try:
+        chunks = stored_run_chunks(config_json, corpus_hash, Path(corpus))
+    except (CorpusError, ConfigError) as exc:
+        return str(exc)
+    return {chunk.chunk_id: chunk for chunk in chunks}

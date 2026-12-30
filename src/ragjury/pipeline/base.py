@@ -14,12 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from pydantic import ValidationError
+
 from ragjury.config import PipelineConfig
-from ragjury.exceptions import ConfigError
+from ragjury.exceptions import ConfigError, CorpusError
 from ragjury.pipeline.chunkers import Chunk, Tokenizer, make_chunker
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.generators import Generator, make_generator
-from ragjury.pipeline.loaders import load_corpus
+from ragjury.pipeline.loaders import corpus_hash, load_corpus
 from ragjury.pipeline.retrievers import RetrievedChunk, Retriever, make_retriever
 from ragjury.providers.client import LLMClient
 
@@ -156,6 +158,38 @@ def build_chunks(
     return make_chunker(effective_chunk_config(config, max_tokens), tokenizer).chunk_all(
         load_corpus(corpus_dir)
     )
+
+
+def stored_run_chunks(
+    config_json: str,
+    expected_corpus_hash: str,
+    corpus_dir: Path,
+    *,
+    run_name: str = "the run",
+    progress: Callable[[str], None] | None = None,
+) -> list[Chunk]:
+    """Rebuild the chunks a stored run indexed, so its chunk ids can be shown as text.
+
+    Args:
+        config_json: The run's stored pipeline config.
+        expected_corpus_hash: The run's stored `corpus_hash`.
+        corpus_dir: Folder of Markdown documents.
+        run_name: How errors name the run, e.g. ``run run-2026…``.
+        progress: Called with notes, e.g. that chunks were capped.
+
+    Raises:
+        CorpusError: If the folder is missing, cannot be loaded, or changed since the run.
+        ConfigError: If the stored config no longer validates.
+    """
+    if not corpus_dir.is_dir():
+        raise CorpusError(f"corpus folder {corpus_dir} not found; run `make corpus` first")
+    if corpus_hash(load_corpus(corpus_dir)) != expected_corpus_hash:
+        raise CorpusError(f"the corpus in {corpus_dir} changed since {run_name}")
+    try:
+        config = PipelineConfig.model_validate_json(config_json)
+    except ValidationError as exc:
+        raise ConfigError(f"the stored config of {run_name} is not valid: {exc}") from exc
+    return pipeline_chunks(config, corpus_dir, progress=progress)
 
 
 def effective_chunk_config(config: PipelineConfig, max_tokens: int | None) -> PipelineConfig:

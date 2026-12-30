@@ -164,3 +164,18 @@ def question_changes(
             )
     order = {metric: i for i, metric in enumerate(METRICS)}
     return sorted(changes, key=lambda c: (-c.drop, c.question_id, order[c.metric]))
+
+
+def readings(
+    outcome: Outcome, cutoff: float = DEFAULT_FAITHFULNESS_CUTOFF
+) -> dict[str, tuple[str, bool]]:
+    """Each metric that applies to the question: its value as shown and whether it passes.
+
+    Metrics follow `METRICS` order and the pass rules above.
+    """
+    shown = {}
+    for metric in METRICS:
+        reading = _READERS[metric](outcome, cutoff)
+        if reading is not None:
+            shown[metric] = (reading.text, reading.passed)
+    return shown
