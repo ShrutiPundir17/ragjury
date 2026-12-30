@@ -4,9 +4,10 @@ Every retriever follows the `Retriever` interface: `index(chunks)` once, then
 `retrieve(query, top_k)` returns `RetrievedChunk`s ranked from 1, best first. Ties are
 broken by chunk order, so the same index and query always give the same ranking.
 
-* `DenseRetriever` stores embedder vectors in a Chroma collection with cosine distance. The
-  collection name is derived from the embedder and the chunks, so a persistent index is
-  reused when nothing changed.
+* `DenseRetriever` stores embedder vectors in a Chroma collection and searches them exactly:
+  the query is scored against every chunk, so no close chunk is ever missed, as Chroma's
+  approximate (HNSW) search sometimes does. The collection name is derived from the embedder
+  and the chunks, so a persistent index is reused when nothing changed.
 * `BM25Retriever` scores keyword overlap with Okapi BM25 (Lucene's IDF) and returns only
   chunks that share at least one term with the query.
 * `HybridRetriever` merges the rankings of several retrievers with reciprocal rank fusion
@@ -24,9 +25,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+import numpy as np
+
 from ragjury.exceptions import RAGJuryError, RetrievalError
 from ragjury.pipeline.chunkers import Chunk
-from ragjury.pipeline.embedders import Embedder
+from ragjury.pipeline.embedders import Embedder, Vectors
 
 if TYPE_CHECKING:
     from chromadb.api import ClientAPI
@@ -189,7 +192,12 @@ class BM25Retriever:
 
 
 class DenseRetriever:
-    """Cosine search over embedder vectors stored in Chroma.
+    """Exact cosine search over embedder vectors stored in Chroma.
+
+    Chroma keeps the vectors on disk, so chunks are embedded once. Search scores the query
+    against every stored vector instead of using Chroma's approximate index, which can skip
+    a close chunk and returns an arbitrary one of several tied chunks. Ties, such as repeated
+    code snippets with identical text, go to the earlier chunk.
 
     Args:
         embedder: Embeds chunks with `Embedder.embed_documents` and queries with
@@ -203,8 +211,8 @@ class DenseRetriever:
         self.persist_dir = persist_dir
         self._client: ClientAPI | None = None
         self._collection: Collection | None = None
-        self._chunks: dict[str, Chunk] = {}
-        self._order: dict[str, int] = {}
+        self._chunks: list[Chunk] = []
+        self._vectors: Vectors | None = None
 
     def collection_name(self, chunks: Sequence[Chunk]) -> str:
         """Return the Chroma collection name for these chunks and this embedder."""
@@ -224,8 +232,6 @@ class DenseRetriever:
         if len(set(ids)) != len(ids):
             msg = "chunk ids must be unique"
             raise RetrievalError(msg)
-        self._chunks = dict(zip(ids, chunks, strict=True))
-        self._order = {chunk_id: order for order, chunk_id in enumerate(ids)}
         name = self.collection_name(chunks)
         try:
             client = self._get_client()
@@ -237,48 +243,35 @@ class DenseRetriever:
                 collection = client.create_collection(
                     name, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None
                 )
-                self._add(collection, chunks)
+                vectors = self._add(collection, chunks)
+            else:
+                vectors = self._load(collection, ids)
         except RAGJuryError:  # e.g. a ProviderError from the embedder
             raise
         except Exception as exc:  # Chroma raises many library-specific errors
             msg = f"cannot build the Chroma index {name}: {exc}"
             raise RetrievalError(msg) from exc
         self._collection = collection
+        self._chunks = list(chunks)
+        self._vectors = vectors
 
     def retrieve(self, query: str, top_k: int) -> list[RetrievedChunk]:
         """Return the ``top_k`` chunks most similar to ``query``, best first.
 
         Raises:
-            RetrievalError: If `index` has not been called or Chroma fails.
+            RetrievalError: If `index` has not been called.
         """
         _check_top_k(top_k)
-        if self._collection is None:
+        if self._vectors is None:
             msg = "DenseRetriever.retrieve called before index()"
             raise RetrievalError(msg)
         if not self._chunks:
             return []
-        vector = self.embedder.embed_queries([query])[0]
-        try:
-            result = self._collection.query(
-                query_embeddings=[vector.tolist()],
-                n_results=min(top_k, len(self._chunks)),
-                include=["distances"],
-            )
-        except Exception as exc:  # Chroma raises many library-specific errors
-            msg = f"Chroma query failed: {exc}"
-            raise RetrievalError(msg) from exc
-        distances = result["distances"]
-        if distances is None:
-            msg = "Chroma returned no distances"
-            raise RetrievalError(msg)
-        pairs = [
-            (chunk_id, 1.0 - float(distance))
-            for chunk_id, distance in zip(result["ids"][0], distances[0], strict=True)
-        ]
-        pairs.sort(key=lambda pair: (-pair[1], self._order[pair[0]]))
+        scores = self._vectors @ self.embedder.embed_queries([query])[0]
+        order = np.argsort(-scores, kind="stable")[:top_k]
         return [
-            RetrievedChunk(self._chunks[chunk_id], score, rank)
-            for rank, (chunk_id, score) in enumerate(pairs, start=1)
+            RetrievedChunk(self._chunks[position], float(scores[position]), rank)
+            for rank, position in enumerate(order.tolist(), start=1)
         ]
 
     def _get_client(self) -> ClientAPI:
@@ -294,7 +287,7 @@ class DenseRetriever:
                 self._client = chromadb.PersistentClient(str(self.persist_dir), settings=settings)
         return self._client
 
-    def _add(self, collection: Collection, chunks: Sequence[Chunk]) -> None:
+    def _add(self, collection: Collection, chunks: Sequence[Chunk]) -> Vectors:
         vectors = self.embedder.embed_documents([chunk.text for chunk in chunks])
         for start in range(0, len(chunks), _CHROMA_BATCH):
             batch = chunks[start : start + _CHROMA_BATCH]
@@ -303,6 +296,24 @@ class DenseRetriever:
                 embeddings=vectors[start : start + len(batch)],
                 metadatas=[{"doc_id": chunk.doc_id, "index": chunk.index} for chunk in batch],
             )
+        return vectors
+
+    @staticmethod
+    def _load(collection: Collection, ids: Sequence[str]) -> Vectors:
+        """Read the stored vectors of ``ids`` back from Chroma, one row per id in order."""
+        if not ids:
+            return np.zeros((0, 0), dtype=np.float32)
+        result = collection.get(ids=list(ids), include=["embeddings"])
+        embeddings = result["embeddings"]
+        if embeddings is None:
+            msg = "Chroma returned no embeddings"
+            raise RetrievalError(msg)
+        by_id = dict(zip(result["ids"], embeddings, strict=True))
+        missing = [chunk_id for chunk_id in ids if chunk_id not in by_id]
+        if missing:
+            msg = f"Chroma index lacks {len(missing)} chunks, e.g. {missing[0]}"
+            raise RetrievalError(msg)
+        return np.asarray([by_id[chunk_id] for chunk_id in ids], dtype=np.float32)
 
 
 class HybridRetriever:
