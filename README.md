@@ -317,6 +317,43 @@ reports written by `ragjury calibrate --out` and `ragjury bias --out`, so it ope
 instantly and never calls the judge. When the folder holds several calibration reports, it
 shows the held-out one first.
 
+## Gate a run against the baseline
+
+```bash
+uv run ragjury baseline run-20261221-073846-34fc   # save a run as the baseline (once)
+uv run ragjury gate                                 # check the newest run; exit 1 on failure
+uv run ragjury gate run-… --report gate_report.md   # a given run, report elsewhere
+```
+
+`ragjury baseline` saves the run's per-question scores to `configs/gate_baseline.json`, a
+small committed file, so CI can gate a fresh run without your local `runs.db`. `ragjury
+gate` then checks a run against the rules in [`configs/gate.yaml`](configs/gate.yaml) and
+writes `gate_report.md`, the Markdown table that the PR comment will use:
+
+| Metric | Floor | Allowed drop |
+|---|---|---|
+| Recall@k | 0.75 | 0.05 |
+| Faithfulness | 0.80 | 0.05 |
+| Correctness (pass rate) | 0.65 | 0.07 |
+| Refusal accuracy | 0.70 | 0.10 |
+| p95 latency | none | +30% |
+
+- **Floors always apply:** a run whose mean is below a floor fails, and so does a run with
+  no scores for a metric (an unjudged run cannot pass).
+- **A drop fails only when it is real:** on the questions the run shares with the baseline,
+  the mean must drop by more than the allowed amount *and* a paired permutation test must
+  find the drop significant (p < 0.05, `analysis/stats.py`). Each mean comes with a bootstrap
+  95% confidence interval (1,000 resamples over questions, fixed seed).
+- **The smoke set checks floors only:** with fewer than 50 shared questions, as on the
+  25-question smoke set used on pull requests, a significance test has too little data, so
+  drops are listed as warnings with their intervals. The nightly 100-question run applies
+  the full rule.
+- **Latency** is compared on answers that were really generated: when most answers came
+  from the LLM cache, their latency is not real and the check is skipped.
+
+The report also notes anything that makes two runs hard to compare: a different judge
+model, corpus, golden set or retrieval cut-off.
+
 ## Development
 
 ```bash
