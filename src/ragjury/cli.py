@@ -69,7 +69,7 @@ from ragjury.pipeline.base import (
     DEFAULT_CACHE_DIR,
     build_chunks,
     build_pipeline,
-    pipeline_chunks,
+    stored_run_chunks,
 )
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.loaders import corpus_hash, load_corpus
@@ -394,12 +394,10 @@ def _run_chunk_texts(run: Run, corpus: Path) -> dict[str, str]:
         raise DatasetError(f"golden set {golden} of run {run.id} not found")
     if file_sha256(golden) != run.dataset_hash:
         raise DatasetError(f"{golden} changed since run {run.id}; judge a new run instead")
-    if not corpus.is_dir():
-        raise CorpusError(f"corpus folder {corpus} not found; run `make corpus` first")
-    if corpus_hash(load_corpus(corpus)) != run.corpus_hash:
-        raise CorpusError(f"the corpus in {corpus} changed since run {run.id}")
-    config = PipelineConfig.model_validate_json(run.config_json)
-    return {c.chunk_id: c.text for c in pipeline_chunks(config, corpus, progress=_progress)}
+    chunks = stored_run_chunks(
+        run.config_json, run.corpus_hash, corpus, run_name=f"run {run.id}", progress=_progress
+    )
+    return {c.chunk_id: c.text for c in chunks}
 
 
 def _print_judge_summary(summary: JudgeSummary, judge_model: str) -> None:

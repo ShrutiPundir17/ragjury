@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from ragjury.analysis.regressions import Outcome, outcome_from_result, question_changes
+from ragjury.analysis.regressions import (
+    Outcome,
+    outcome_from_result,
+    question_changes,
+    readings,
+)
 from ragjury.store.models import Result
 
 
@@ -112,3 +117,16 @@ def test_outcome_from_result_separates_answerable_and_declined_questions() -> No
     )
     # No gold spans means no recall, and correctness does not apply to a question to decline.
     assert (declined.recall, declined.correctness, declined.refusal_correct) == (None, None, True)
+
+
+def test_readings_show_each_metric_that_applies() -> None:
+    answered = Outcome(
+        "q1", "factual", hit=0.0, recall=0.0, faithfulness=0.9, correctness="partial"
+    )
+    assert readings(answered) == {
+        "recall": ("0.00", False),
+        "faithfulness": ("0.90", True),
+        "correctness": ("partial", False),
+    }
+    declined = Outcome("u1", "unanswerable", refusal_correct=True)
+    assert readings(declined) == {"refusal": ("correct", True)}

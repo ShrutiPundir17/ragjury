@@ -336,6 +336,13 @@ weakest cell named (at least 3 questions). Pick a second run to colour each cell
 instead. Some cells are empty by design: recall needs gold passages, correctness applies to
 questions the docs answer, and refusal accuracy to questions that should be declined.
 
+The **Drill-down** page opens one question of one run: the question and reference answer,
+the run's answer, each metric with whether it passes, the judge's reasoning per metric, and
+the retrieved chunks in rank order with the gold evidence highlighted and the cited chunks
+marked. Gold passages that no chunk reached are listed below them. Chunk text is rebuilt
+from the corpus with the run's own config (a few seconds the first time), so it needs the
+corpus the run used; `?run=<id>&question=<id>` in the URL opens a given question.
+
 It also has a **Judge** page that shows the saved reports in `docs/calibration/`
 (change the folder with `--calibration-dir`): kappa and agreement per metric, the confusion
 matrix as a heatmap (rows are you, columns the judge), every disagreement (click a row to read the judge's full
