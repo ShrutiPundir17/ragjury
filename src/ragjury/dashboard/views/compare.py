@@ -27,8 +27,8 @@ from ragjury.analysis.compare import (
     config_rows,
 )
 from ragjury.analysis.stats import ConfidenceInterval
+from ragjury.dashboard.components.runs import pick_two_runs
 from ragjury.dashboard.runs import (
-    RunInfo,
     db_path,
     gate_config_path,
     load_runs,
@@ -178,27 +178,6 @@ def config_table(rows: Sequence[tuple[str, Any, Any]]) -> str:
     return "\n".join(lines)
 
 
-def _pick(runs: Sequence[RunInfo]) -> tuple[RunInfo, RunInfo]:
-    left, right = st.columns(2)
-    with left:
-        a = st.selectbox(
-            "Run A (before)", runs, index=1, format_func=lambda r: r.label, key="compare_a"
-        )
-    with right:
-        b = st.selectbox(
-            "Run B (after)", runs, index=0, format_func=lambda r: r.label, key="compare_b"
-        )
-    assert a is not None and b is not None  # the list has at least two runs
-    return a, b
-
-
-def _describe(run: RunInfo) -> str:
-    return (
-        f"Config `{run.config_name}` · {run.n_questions} questions · "
-        f"judged by {run.judge_model or 'nobody yet'}"
-    )
-
-
 def render() -> None:
     """Draw the page."""
     st.title("Compare runs")
@@ -212,10 +191,7 @@ def render() -> None:
             icon=":material/info:",
         )
         return
-    run_a, run_b = _pick(runs)
-    left, right = st.columns(2)
-    left.caption(_describe(run_a))
-    right.caption(_describe(run_b))
+    run_a, run_b = pick_two_runs(runs, key="compare")
     if run_a.id == run_b.id:
         st.info("Pick two different runs.", icon=":material/info:")
         return
