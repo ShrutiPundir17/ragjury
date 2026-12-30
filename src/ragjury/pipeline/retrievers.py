@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
+import numpy.typing as npt
 
 from ragjury.exceptions import RAGJuryError, RetrievalError
 from ragjury.pipeline.chunkers import Chunk
@@ -213,6 +214,7 @@ class DenseRetriever:
         self._collection: Collection | None = None
         self._chunks: list[Chunk] = []
         self._vectors: Vectors | None = None
+        self._rows: npt.NDArray[np.intp] = np.zeros(0, dtype=np.intp)
 
     def collection_name(self, chunks: Sequence[Chunk]) -> str:
         """Return the Chroma collection name for these chunks and this embedder."""
@@ -254,7 +256,13 @@ class DenseRetriever:
             raise RetrievalError(msg) from exc
         self._collection = collection
         self._chunks = list(chunks)
-        self._vectors = vectors
+        # Identical chunks share one row, so they get bitwise-equal scores: a matrix product
+        # may round identical rows differently by position (OpenBLAS does).
+        if len(vectors):
+            self._vectors, self._rows = np.unique(vectors, axis=0, return_inverse=True)
+            self._rows = self._rows.reshape(-1)
+        else:
+            self._vectors, self._rows = vectors, np.zeros(0, dtype=np.intp)
 
     def retrieve(self, query: str, top_k: int) -> list[RetrievedChunk]:
         """Return the ``top_k`` chunks most similar to ``query``, best first.
@@ -268,7 +276,7 @@ class DenseRetriever:
             raise RetrievalError(msg)
         if not self._chunks:
             return []
-        scores = self._vectors @ self.embedder.embed_queries([query])[0]
+        scores = (self._vectors @ self.embedder.embed_queries([query])[0])[self._rows]
         order = np.argsort(-scores, kind="stable")[:top_k]
         return [
             RetrievedChunk(self._chunks[position], float(scores[position]), rank)
