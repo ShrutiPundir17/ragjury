@@ -129,6 +129,30 @@ Use it to compare chunking, top_k, retrievers and embedders before spending gene
 judge time on the best ones. Such runs are stored with `mode = retrieval`, labelled on the
 dashboard, and `ragjury judge` refuses them.
 
+### Sweep many configs
+
+```bash
+uv run ragjury sweep configs/sweeps/stage_a_retrieval.yaml --retrieval-only --dry-run  # list
+uv run ragjury sweep configs/sweeps/stage_a_retrieval.yaml --retrieval-only
+```
+
+A sweep file names a base pipeline config (its path is relative to the sweep file) and the
+settings to `vary`. In `mode: one-at-a-time` (the default) each value changes one setting
+of the base and leaves the rest alone; `mode: grid` tries every combination. Configs are
+named after their change, such as `baseline+top_k=10`, and a value equal to the base's is
+skipped. `ragjury sweep` runs the base first, then each config, and prints a table of
+recall, MRR and nDCG at the end.
+
+A config already completed on the same golden set (and in the same mode) is not run again,
+so a stopped sweep picks up where it left off; `--rerun` runs everything anyway. A config
+that fails is reported and the sweep goes on with the next. Full sweeps take `--judge` to
+judge each run after it finishes (`--judge-model` picks the judge).
+
+`configs/sweeps/stage_a_retrieval.yaml` is the Phase 8 retrieval screen: chunk size,
+overlap, chunker, top_k, retriever, embedder and reranker, one at a time. A change of
+chunking or embedder embeds the whole corpus again, which takes a few minutes per config
+the first time; the vectors are cached after that.
+
 ## Judge the answers
 
 ```bash

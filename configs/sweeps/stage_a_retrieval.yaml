@@ -1,0 +1,22 @@
+# Phase 8, stage A: screen retrieval settings with retrieval-only runs (seconds each).
+#   uv run ragjury sweep configs/sweeps/stage_a_retrieval.yaml --retrieval-only
+# One change from the baseline per run, so each run isolates one setting. The best of these
+# go on to full runs (generation and judging) in stage B.
+#
+# Not here:
+# - chunk_size 1024: bge-small reads at most 512 tokens, so chunks are capped at 510 and
+#   1024 would give exactly the baseline's chunks (512 is capped the same way).
+# - nomic-embed-text: it needs trust_remote_code, which RAGJury does not enable.
+# - top_k changes recall@k's k as well, so compare those runs on MRR, or on correctness
+#   once judged, rather than on recall@k alone.
+name: stage-a-retrieval
+base: ../pipelines/baseline.yaml
+mode: one-at-a-time
+vary:
+  chunk_size: [256]
+  overlap: [0]
+  chunker: [fixed, heading]
+  top_k: [3, 10]
+  retriever: [bm25, hybrid]
+  embedder: [sentence-transformers/all-MiniLM-L6-v2]
+  reranker: [BAAI/bge-reranker-base]
