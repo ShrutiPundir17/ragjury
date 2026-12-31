@@ -22,6 +22,7 @@ from ragjury.pipeline.chunkers import Chunk, Tokenizer, make_chunker
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.generators import Generator, make_generator
 from ragjury.pipeline.loaders import corpus_hash, load_corpus
+from ragjury.pipeline.rerankers import RERANK_POOL, CrossEncoderReranker, RerankingRetriever
 from ragjury.pipeline.retrievers import RetrievedChunk, Retriever, make_retriever
 from ragjury.providers.client import LLMClient
 
@@ -300,18 +301,18 @@ def build_pipeline(
             when embedded; pass one (e.g. `RegexTokenizer`) to skip loading it.
 
     Raises:
-        ConfigError: If the config asks for a component that does not exist yet.
+        ConfigError: If ``overlap`` does not fit inside the capped chunk size.
         CorpusError: If the corpus cannot be loaded.
     """
-    if config.reranker is not None:
-        msg = "rerankers are not implemented yet; set reranker: null"
-        raise ConfigError(msg)
     report = progress or (lambda message: None)
     chunks = pipeline_chunks(config, corpus_dir, tokenizer=tokenizer, progress=report)
     documents = len({chunk.doc_id for chunk in chunks})
     report(f"Indexing {len(chunks)} chunks from {documents} documents ({config.retriever})")
     embedder = make_embedder(config, cache_path=cache_dir / "embeddings.sqlite")
-    retriever = make_retriever(config, embedder, persist_dir=cache_dir / "chroma")
+    retriever: Retriever = make_retriever(config, embedder, persist_dir=cache_dir / "chroma")
+    if config.reranker is not None:
+        report(f"Reranking the top {RERANK_POOL} with {config.reranker}")
+        retriever = RerankingRetriever(retriever, CrossEncoderReranker(config.reranker))
     retriever.index(chunks)
     return RAGPipeline(config, retriever, make_generator(config, client))
 

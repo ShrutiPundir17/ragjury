@@ -108,11 +108,30 @@ class TestRAGPipeline:
         with pytest.raises(ProviderError, match="ollama down"):
             pipeline.answer("cross-origin requests")
 
-    def test_reranker_is_not_available_yet(self, corpus: Path) -> None:
+    def test_a_reranker_wraps_the_retriever(
+        self, corpus: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ragjury.pipeline import rerankers
+
+        class Reversed:
+            def predict(self, sentences: list[tuple[str, str]], **_: object) -> list[float]:
+                return [float(i) for i in range(len(sentences))]  # last candidate scores best
+
+        monkeypatch.setattr(rerankers.CrossEncoderReranker, "_load", lambda self: Reversed())
         client, _ = fake_client([])
         config = BM25.model_copy(update={"reranker": "BAAI/bge-reranker-base"})
-        with pytest.raises(ConfigError, match="rerankers"):
-            build_pipeline(config, corpus, client)
+        messages: list[str] = []
+        pipeline = build_pipeline(config, corpus, client, progress=messages.append)
+        assert isinstance(pipeline.retriever, rerankers.RerankingRetriever)
+        assert "Reranking the top 20 with BAAI/bge-reranker-base" in messages
+        query = "CORS path parameters"
+        pool = pipeline.retriever.base.retrieve(query, 20)
+        assert len(pool) == 2  # both test chunks match, so the order can change
+        reranked = pipeline.retrieve(query)
+        # The fake scores the last candidate best, so the pool comes back reversed.
+        expected = [hit.chunk.chunk_id for hit in reversed(pool)][: BM25.top_k]
+        assert [hit.chunk.chunk_id for hit in reranked.contexts] == expected
+        assert [hit.rank for hit in reranked.contexts] == [1, 2]
 
     def test_progress_messages(self, corpus: Path) -> None:
         messages: list[str] = []

@@ -111,6 +111,12 @@ per question with retrieved chunk ids, answer, citations, refusal, latency and t
 question whose pipeline call fails is stored with its error and no scores; the run is then
 marked `partial`.
 
+Set `reranker: BAAI/bge-reranker-base` (any sentence-transformers cross-encoder works) in a
+pipeline config to rerank: the retriever returns its top 20 candidates, the cross-encoder
+reads each (question, chunk) pair together and rescores it, and the best `top_k` are kept.
+The model downloads on first use (about 1.1 GB). Near-equal scores keep the retriever's
+order, so tiny float differences between CPU and GPU cannot reorder chunks.
+
 `--retrieval-only` skips generation: it stores each question's retrieved chunks and their
 scores but no answers, so it makes no LLM call and takes seconds instead of half an hour.
 Use it to compare chunking, top_k, retrievers and embedders before spending generation and
