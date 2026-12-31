@@ -100,6 +100,7 @@ and seed always give the same subset.
 ```bash
 uv run ragjury run                                    # baseline config, all 100 questions
 uv run ragjury run --golden data/golden/golden_smoke.jsonl --workers 2   # quick 25-question run
+uv run ragjury run --retrieval-only --config configs/pipelines/baseline.yaml  # chunks only, ~2 s
 ```
 
 Each run answers every golden question with the pipeline, in parallel (`--workers`, default
@@ -109,6 +110,12 @@ its full config and hash, the golden-set and corpus hashes and the git commit, p
 per question with retrieved chunk ids, answer, citations, refusal, latency and tokens. A
 question whose pipeline call fails is stored with its error and no scores; the run is then
 marked `partial`.
+
+`--retrieval-only` skips generation: it stores each question's retrieved chunks and their
+scores but no answers, so it makes no LLM call and takes seconds instead of half an hour.
+Use it to compare chunking, top_k, retrievers and embedders before spending generation and
+judge time on the best ones. Such runs are stored with `mode = retrieval`, labelled on the
+dashboard, and `ragjury judge` refuses them.
 
 ## Judge the answers
 

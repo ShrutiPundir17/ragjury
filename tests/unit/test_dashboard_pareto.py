@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -98,6 +99,18 @@ def test_missing_notes() -> None:
     assert missing_note([row("x", 0.5, None, 1.0)], "cost") == (
         "Not plotted: 1 without token counts."
     )
+    retrieval = RunRow(replace(run("r"), mode="retrieval"), None, None, None)
+    assert missing_note([retrieval], "cost") == (
+        "Not plotted: 1 retrieval-only (no answers to score)."
+    )
+
+
+def test_describe_names_retrieval_only_runs() -> None:
+    from ragjury.dashboard.components.runs import describe
+
+    retrieval = replace(run("r"), mode="retrieval")
+    assert describe(retrieval).endswith("retrieval only, no answers")
+    assert describe(run("f")).endswith("judged by j")
 
 
 @pytest.fixture

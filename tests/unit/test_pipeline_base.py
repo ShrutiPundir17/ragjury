@@ -14,6 +14,7 @@ from ragjury.exceptions import ConfigError, CorpusError, ProviderError
 from ragjury.pipeline.base import (
     Answer,
     RAGPipeline,
+    RetrievingPipeline,
     Usage,
     build_chunks,
     build_pipeline,
@@ -72,6 +73,17 @@ class TestRAGPipeline:
         assert [hit.chunk.chunk_id for hit in cited_contexts(answer)] == [
             "tutorial/cors.md#chunk_0"
         ]
+
+    def test_retrieve_alone_makes_no_model_call(self, corpus: Path) -> None:
+        client, fake = fake_client([])
+        pipeline = build_pipeline(BM25, corpus, client, cache_dir=corpus.parent / "cache")
+        retrieval = pipeline.retrieve("How do I allow cross-origin requests?")
+        assert retrieval.contexts[0].chunk.chunk_id == "tutorial/cors.md#chunk_0"
+        assert len(retrieval.contexts) <= BM25.top_k and retrieval.retrieval_ms >= 0
+        assert isinstance(pipeline, RetrievingPipeline)
+        assert fake.requests == []
+        with pytest.raises(ValueError, match="empty"):
+            pipeline.retrieve(" ")
 
     def test_nothing_retrieved_means_refusal_without_a_model_call(self, corpus: Path) -> None:
         client, fake = fake_client([])

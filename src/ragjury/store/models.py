@@ -41,6 +41,8 @@ class Run(SQLModel, table=True):
         status: ``running``, ``completed``, ``partial`` or ``failed``.
         duration_s: Wall time of the run, once finished.
         error: Why the run failed, if it did.
+        mode: ``retrieval`` for a retrieval-only run, which stores retrieved chunks and
+            their scores but no answers; ``None`` for a full run (and for older runs).
     """
 
     __tablename__ = "runs"
@@ -60,6 +62,7 @@ class Run(SQLModel, table=True):
     status: str = "running"
     duration_s: float | None = None
     error: str | None = None
+    mode: str | None = None
 
 
 class Result(SQLModel, table=True):
