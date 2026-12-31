@@ -194,9 +194,18 @@ def run(
         str,
         typer.Option("--judge-model", help="Judge model; use a different one from the generator."),
     ] = DEFAULT_JUDGE_MODEL,
+    retrieval_only: Annotated[
+        bool,
+        typer.Option(
+            "--retrieval-only",
+            help="Only retrieve and score chunks: no answers, no LLM calls, seconds per run.",
+        ),
+    ] = False,
 ) -> None:
     """Run a pipeline config over the golden set and store the run and its results."""
     load_dotenv()
+    if retrieval_only and judge:
+        _fail(ValueError("--retrieval-only runs have no answers to judge; drop --judge"))
     if not corpus.is_dir():
         _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
     store = RunStore(db)
@@ -208,7 +217,8 @@ def run(
             pipeline = build_pipeline(
                 config, corpus, client, cache_dir=cache_dir, progress=_progress
             )
-            _progress(f"Running {len(questions)} questions with {workers} workers")
+            what = "Retrieving for" if retrieval_only else "Running"
+            _progress(f"{what} {len(questions)} questions with {workers} workers")
             summary = run_eval(
                 pipeline,
                 config,
@@ -219,7 +229,8 @@ def run(
                 corpus_hash=corpus_hash(documents),
                 workers=workers,
                 commit=git_sha(),
-                progress=_count,
+                progress=_count_retrieved if retrieval_only else _count,
+                retrieval_only=retrieval_only,
             )
     except (RAGJuryError, ValueError) as error:
         _fail(error)
@@ -240,10 +251,13 @@ def run(
             f" · nDCG {m.ndcg:.3f}"
         )
     unanswerable = sum(1 for q in questions if not q.answerable)
-    typer.echo(
-        f"  Refused {summary.refusals[False]} of {unanswerable} questions that should be"
-        f" declined, and {summary.refusals[True]} that the docs answer"
-    )
+    if retrieval_only:
+        typer.echo("  Retrieval only: no answers were generated, so it cannot be judged")
+    else:
+        typer.echo(
+            f"  Refused {summary.refusals[False]} of {unanswerable} questions that should be"
+            f" declined, and {summary.refusals[True]} that the docs answer"
+        )
     if summary.errors:
         typer.secho(
             f"  {summary.errors} question(s) failed; their errors are stored with the run.",
@@ -437,6 +451,11 @@ def _count_scored(done: int, total: int) -> None:
 def _count(done: int, total: int) -> None:
     if done == total or done % 10 == 0:
         _progress(f"{done}/{total} questions answered")
+
+
+def _count_retrieved(done: int, total: int) -> None:
+    if done == total or done % 10 == 0:
+        _progress(f"{done}/{total} questions retrieved")
 
 
 corpus_app = typer.Typer(help="Download and inspect document corpora.", no_args_is_help=True)

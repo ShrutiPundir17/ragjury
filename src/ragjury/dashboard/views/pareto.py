@@ -151,9 +151,12 @@ def table_rows(rows: Sequence[RunRow]) -> list[dict[str, Any]]:
 
 def missing_note(rows: Sequence[RunRow], axis: str) -> str | None:
     """Why some runs are not on a plane, or ``None`` when every run is."""
-    unjudged = sum(row.correctness is None for row in rows)
+    retrieval = sum(row.run.mode == "retrieval" for row in rows)
+    unjudged = sum(row.correctness is None and row.run.mode != "retrieval" for row in rows)
     unmeasured = sum(row.correctness is not None and getattr(row, axis) is None for row in rows)
     parts = []
+    if retrieval:
+        parts.append(f"{retrieval} retrieval-only (no answers to score)")
     if unjudged:
         parts.append(f"{unjudged} not judged yet")
     if unmeasured:

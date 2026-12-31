@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from pydantic import ValidationError
 
@@ -86,6 +86,30 @@ class Pipeline(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class Retrieval:
+    """The chunks retrieved for a question, with no answer generated.
+
+    Attributes:
+        question: The question.
+        contexts: The ``top_k`` chunks, best first.
+        retrieval_ms: Wall time of the retrieval.
+    """
+
+    question: str
+    contexts: tuple[RetrievedChunk, ...]
+    retrieval_ms: float
+
+
+@runtime_checkable
+class RetrievingPipeline(Protocol):
+    """A pipeline whose retrieval step can run on its own, for retrieval-only runs."""
+
+    def retrieve(self, question: str) -> Retrieval:
+        """Retrieve the chunks for one question without answering it."""
+        ...
+
+
 class RAGPipeline:
     """Retrieve ``top_k`` chunks, then generate a grounded answer from them.
 
@@ -100,6 +124,19 @@ class RAGPipeline:
         self.retriever = retriever
         self.generator = generator
 
+    def retrieve(self, question: str) -> Retrieval:
+        """Retrieve the ``top_k`` chunks for ``question``, without generating an answer.
+
+        Raises:
+            ValueError: If the question is empty.
+        """
+        if not question.strip():
+            msg = "question is empty"
+            raise ValueError(msg)
+        started = time.perf_counter()
+        contexts = self.retriever.retrieve(question, self.config.top_k)
+        return Retrieval(question, tuple(contexts), (time.perf_counter() - started) * 1000)
+
     def answer(self, question: str) -> Answer:
         """Answer ``question``, timing retrieval and generation separately.
 
@@ -107,11 +144,9 @@ class RAGPipeline:
             ValueError: If the question is empty.
             ProviderError: If the generator's LLM fails after retries.
         """
-        if not question.strip():
-            msg = "question is empty"
-            raise ValueError(msg)
         started = time.perf_counter()
-        contexts = self.retriever.retrieve(question, self.config.top_k)
+        retrieval = self.retrieve(question)
+        contexts = list(retrieval.contexts)
         retrieved = time.perf_counter()
         generation = self.generator.generate(question, contexts)
         finished = time.perf_counter()

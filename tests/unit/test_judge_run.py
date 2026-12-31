@@ -154,6 +154,13 @@ def test_judge_run_rejects_bad_input(store: RunStore) -> None:
         judge_run(store, rid, make_judge(), QUESTIONS[:3], TEXTS)
 
 
+def test_judge_run_refuses_retrieval_only_runs(store: RunStore) -> None:
+    run(store, FakePipeline(), retrieval_only=True)
+    [stored] = store.list_runs()
+    with pytest.raises(ValueError, match="retrieval-only: it has no answers to judge"):
+        judge_run(store, stored.id, make_judge(), QUESTIONS, TEXTS)
+
+
 def test_interrupted_judging_keeps_finished_verdicts(store: RunStore) -> None:
     rid = run_id(store)
     relevant = '{"reasoning": "on topic", "score": 3}'

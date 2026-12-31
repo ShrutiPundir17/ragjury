@@ -16,7 +16,7 @@ from ragjury import cli
 from ragjury.config import PipelineConfig
 from ragjury.datagen.schema import GoldenQuestion, GoldSpan, write_questions
 from ragjury.exceptions import ProviderError
-from ragjury.pipeline.base import Answer, Usage
+from ragjury.pipeline.base import Answer, Pipeline, Retrieval, Usage
 from ragjury.pipeline.chunkers import Chunk
 from ragjury.pipeline.retrievers import RetrievedChunk
 from ragjury.providers.client import LLMClient
@@ -79,6 +79,13 @@ class FakePipeline:
         self.threads: set[str] = set()
         self._lock = threading.Lock()
 
+    def retrieve(self, text: str) -> Retrieval:
+        qid = text.split()[1].rstrip("?")
+        if qid in self.fail:
+            raise ProviderError("index is gone")
+        contexts = tuple(RetrievedChunk(c, 1.0, i) for i, c in enumerate(RANKINGS[qid], 1))
+        return Retrieval(text, contexts, 2.0)
+
     def answer(self, text: str) -> Answer:
         qid = text.split()[1].rstrip("?")
         with self._lock:
@@ -109,7 +116,9 @@ def store(tmp_path: Path) -> RunStore:
     return RunStore(tmp_path / "runs.db")
 
 
-def run(store: RunStore, pipeline: FakePipeline, workers: int = 4) -> object:
+def run(
+    store: RunStore, pipeline: Pipeline, workers: int = 4, *, retrieval_only: bool = False
+) -> object:
     return run_eval(
         pipeline,
         CONFIG,
@@ -120,6 +129,7 @@ def run(store: RunStore, pipeline: FakePipeline, workers: int = 4) -> object:
         corpus_hash="c" * 64,
         workers=workers,
         commit="abc123",
+        retrieval_only=retrieval_only,
     )
 
 
@@ -340,6 +350,66 @@ def test_cli_run_stores_and_prints(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     [stored] = RunStore(db).list_runs()
     assert stored.config_name == "bm25-test" and stored.n_questions == 2
     assert len(RunStore(db).results(stored.id)) == 2
+
+
+def test_retrieval_only_run_scores_chunks_without_answers(store: RunStore) -> None:
+    summary = run(store, FakePipeline(fail={"q003"}), retrieval_only=True)
+    [stored] = store.list_runs()
+    assert stored.mode == "retrieval" and stored.status == "partial"
+    by_id = {r.question_id: r for r in store.results(stored.id)}
+    q1, q2 = by_id["q001"], by_id["q002"]
+    assert (q1.rr, q2.rr) == (1.0, 0.5)
+    assert json.loads(q2.retrieved_ids) == [MISS.chunk_id, HIT.chunk_id]
+    assert q1.answer is None and q1.refused is None and q1.tokens_in is None
+    assert q1.latency_ms is None and q1.retrieval_ms == 2.0
+    assert by_id["q004"].hit is None
+    assert by_id["q003"].error == "ProviderError: index is gone"
+    assert summary.refusals == {True: 0, False: 0}  # type: ignore[attr-defined]
+
+
+def test_full_runs_have_no_mode(store: RunStore) -> None:
+    run(store, FakePipeline())
+    assert store.list_runs()[0].mode is None
+
+
+def test_retrieval_only_needs_a_pipeline_that_can_retrieve(store: RunStore) -> None:
+    class AnswerOnly:
+        def answer(self, text: str) -> Answer:
+            raise AssertionError("not called")
+
+    with pytest.raises(ValueError, match="cannot run retrieval on its own"):
+        run(store, AnswerOnly(), retrieval_only=True)
+    assert store.list_runs() == []
+
+
+def test_cli_retrieval_only_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "cors.md").write_text(DOC)
+    start = DOC.index("Add CORSMiddleware")
+    gold = span("cors.md", start, start + len("Add CORSMiddleware"))
+    golden = tmp_path / "golden.jsonl"
+    cors = question("q001", [gold]).model_copy(update={"question": "Add CORSMiddleware?"})
+    write_questions(golden, [cors, question("q002")])
+    config = tmp_path / "bm25.yaml"
+    config.write_text("name: bm25-test\nretriever: bm25\nchunker: heading\ntop_k: 2\n")
+    fake = FakeProvider("ollama", [])
+    monkeypatch.setattr(cli, "LLMClient", lambda cache: LLMClient({"ollama": fake}, cache=cache))
+    db = tmp_path / "runs.db"
+    args = ["run", "--config", str(config), "--golden", str(golden), "--corpus", str(corpus),
+            "--db", str(db), "--cache-dir", str(tmp_path / "cache"),
+            "--retrieval-only"]  # fmt: skip
+    result = CliRunner().invoke(cli.app, args)
+    assert result.exit_code == 0, result.output
+    assert "2/2 questions retrieved" in result.output
+    assert "Retrieval@2 over 1 questions: hit 1.000" in result.output
+    assert "Retrieval only: no answers were generated" in result.output
+    assert "Refused" not in result.output
+    assert fake.requests == []  # no LLM call at all
+    [stored] = RunStore(db).list_runs()
+    assert stored.mode == "retrieval"
+    judged = CliRunner().invoke(cli.app, [*args, "--judge"])
+    assert judged.exit_code == 1 and "drop --judge" in judged.output
 
 
 def test_cli_run_missing_corpus(tmp_path: Path) -> None:

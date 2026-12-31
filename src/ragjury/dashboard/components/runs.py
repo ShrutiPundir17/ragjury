@@ -11,6 +11,10 @@ from ragjury.dashboard.runs import RunInfo
 
 def describe(run: RunInfo) -> str:
     """One line on a run: config, size and judge."""
+    if run.mode == "retrieval":
+        return (
+            f"Config `{run.config_name}` · {run.n_questions} questions · retrieval only, no answers"
+        )
     return (
         f"Config `{run.config_name}` · {run.n_questions} questions · "
         f"judged by {run.judge_model or 'nobody yet'}"

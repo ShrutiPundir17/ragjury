@@ -43,6 +43,7 @@ class RunInfo:
     config_json: str = "{}"
     dataset_path: str = ""
     corpus_hash: str = ""
+    mode: str | None = None
 
     @property
     def label(self) -> str:
@@ -105,6 +106,7 @@ def load_runs(path: str, stamp: float) -> list[RunInfo]:
             config_json=run.config_json,
             dataset_path=run.dataset_path,
             corpus_hash=run.corpus_hash,
+            mode=run.mode,
         )
         for run in runs
         if run.status == "completed"

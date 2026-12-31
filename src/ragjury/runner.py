@@ -26,7 +26,7 @@ from ragjury.exceptions import JudgeError, RAGJuryError
 from ragjury.judge.judge import RULE, LLMJudge, judge_answer, judgment_details
 from ragjury.metrics.refusal import refusal_accuracy
 from ragjury.metrics.retrieval import RetrievalScores, mean_scores, score_retrieval
-from ragjury.pipeline.base import Answer, Pipeline
+from ragjury.pipeline.base import Answer, Pipeline, Retrieval, RetrievingPipeline
 from ragjury.store.db import JudgedRow, RunStore
 from ragjury.store.models import Judgment, Result, Run
 
@@ -80,6 +80,26 @@ def score_answer(question: GoldenQuestion, answer: Answer, run_id: str, k: int) 
     )
 
 
+def score_retrieval_only(
+    question: GoldenQuestion, retrieval: Retrieval, run_id: str, k: int
+) -> Result:
+    """Build the stored result of a retrieval-only question: chunks and scores, no answer."""
+    chunks = [context.chunk for context in retrieval.contexts]
+    scores = score_retrieval(chunks, question.gold_spans, k) if question.gold_spans else None
+    return Result(
+        run_id=run_id,
+        question_id=question.id,
+        question_type=question.type,
+        retrieved_ids=json.dumps([chunk.chunk_id for chunk in chunks]),
+        hit=scores.hit if scores else None,
+        recall=scores.recall if scores else None,
+        precision=scores.precision if scores else None,
+        rr=scores.reciprocal_rank if scores else None,
+        ndcg=scores.ndcg if scores else None,
+        retrieval_ms=retrieval.retrieval_ms,
+    )
+
+
 def failed_result(question: GoldenQuestion, run_id: str, error: Exception) -> Result:
     """Build the stored result of a question whose pipeline call failed: no scores."""
     return Result(
@@ -125,8 +145,12 @@ def run_eval(
     workers: int = DEFAULT_WORKERS,
     commit: str | None = None,
     progress: Callable[[int, int], None] | None = None,
+    retrieval_only: bool = False,
 ) -> RunSummary:
     """Answer every question with ``pipeline``, score retrieval and store the run.
+
+    With ``retrieval_only`` the pipeline only retrieves: no answers are generated, so the
+    run takes seconds, cannot be judged, and is stored with ``mode="retrieval"``.
 
     Args:
         pipeline: The pipeline under test.
@@ -139,12 +163,14 @@ def run_eval(
         workers: Questions answered at the same time.
         commit: Git commit to record; see `git_sha`.
         progress: Called with (done, total) after each question.
+        retrieval_only: Retrieve and score chunks without generating answers.
 
     Returns:
         The stored run and its mean scores.
 
     Raises:
-        ValueError: If ``questions`` is empty, ids repeat or ``workers`` is below 1.
+        ValueError: If ``questions`` is empty, ids repeat, ``workers`` is below 1, or
+            ``retrieval_only`` is set for a pipeline that cannot retrieve on its own.
     """
     if not questions:
         raise ValueError("no questions to run")
@@ -153,6 +179,8 @@ def run_eval(
     if workers < 1:
         msg = f"workers must be at least 1, got {workers}"
         raise ValueError(msg)
+    if retrieval_only and not isinstance(pipeline, RetrievingPipeline):
+        raise ValueError("this pipeline cannot run retrieval on its own")
     created = datetime.now(UTC)
     run = Run(
         id=new_run_id(created),
@@ -166,20 +194,29 @@ def run_eval(
         corpus_hash=corpus_hash,
         k=config.top_k,
         n_questions=len(questions),
+        mode="retrieval" if retrieval_only else None,
     )
     store.add_run(run)
+
+    def evaluate(question: GoldenQuestion) -> Result:
+        if retrieval_only:
+            assert isinstance(pipeline, RetrievingPipeline)
+            retrieval = pipeline.retrieve(question.question)
+            return score_retrieval_only(question, retrieval, run.id, config.top_k)
+        return score_answer(question, pipeline.answer(question.question), run.id, config.top_k)
+
     results: list[Result] = []
     pending: list[Result] = []
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ragjury-run") as pool:
-            futures: dict[Future[Answer], GoldenQuestion] = {
-                pool.submit(pipeline.answer, question.question): question for question in questions
+            futures: dict[Future[Result], GoldenQuestion] = {
+                pool.submit(evaluate, question): question for question in questions
             }
             try:
                 for future in as_completed(futures):
                     question = futures[future]
                     try:
-                        result = score_answer(question, future.result(), run.id, config.top_k)
+                        result = future.result()
                     except RAGJuryError as error:
                         result = failed_result(question, run.id, error)
                     results.append(result)
@@ -346,6 +383,9 @@ def judge_run(
     run = store.get_run(run_id)
     if run is None:
         raise KeyError(run_id)
+    if run.mode == "retrieval":
+        msg = f"run {run_id} is retrieval-only: it has no answers to judge"
+        raise ValueError(msg)
     by_id = {question.id: question for question in questions}
     results = [result for result in store.results(run_id) if result.error is None]
     unknown = sorted({r.question_id for r in results} - by_id.keys())
