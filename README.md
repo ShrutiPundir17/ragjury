@@ -117,6 +117,12 @@ reads each (question, chunk) pair together and rescores it, and the best `top_k`
 The model downloads on first use (about 1.1 GB). Near-equal scores keep the retriever's
 order, so tiny float differences between CPU and GPU cannot reorder chunks.
 
+The answer prompt is chosen by `prompt_id`. Three versions form the prompt ablation, each
+adding one rule: `plain_v1` (answer using the context; no rules), `cite_v1` (only facts from
+the context, with passage-id citations) and `grounded_v2`, the baseline (adds "say I don't
+know when the context is not enough"). Prompts live in `src/ragjury/pipeline/prompts/` and
+are never edited once released, so every stored run keeps its exact prompt.
+
 `--retrieval-only` skips generation: it stores each question's retrieved chunks and their
 scores but no answers, so it makes no LLM call and takes seconds instead of half an hour.
 Use it to compare chunking, top_k, retrievers and embedders before spending generation and

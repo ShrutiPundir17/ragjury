@@ -1,0 +1,20 @@
+# Plain answer prompt, version 1: the Phase 8 prompt ablation's starting point.
+# It gives the same context passages as grounded_v2 but none of its rules: no "only the
+# context", no citations, no refusal. Compare plain_v1 -> cite_v1 -> grounded_v2 to see
+# what grounding with citations, and then the refusal rule, add.
+# Never edit a released prompt in place: copy it to a new version instead.
+# Placeholders use $name syntax, because chunks often contain code with braces.
+description: Plain RAG prompt for the prompt ablation - answer using the context, no citation or refusal rules.
+
+system: |
+  You answer questions about technical documentation. Context passages from the documentation are given to help you.
+  Be concise: a few sentences, plus a short code example if it helps.
+
+user: |
+  Context:
+
+  $context
+
+  Question: $question
+
+  Answer:
