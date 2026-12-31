@@ -71,6 +71,26 @@ class TestPrompts:
         assert "#chunk_" not in v2  # no example id that could be copied as a citation
         assert "exactly as it is written on the passage's first line" in v2
 
+    def test_ablation_prompts_add_one_rule_at_a_time(self) -> None:
+        plain = load_prompt("plain_v1").system
+        cite = load_prompt("cite_v1").system
+        refuse = load_prompt("grounded_v2").system
+        # plain_v1: no grounding, citation or refusal rule.
+        assert "only" not in plain and "cite" not in plain and REFUSAL not in plain
+        # cite_v1: grounding and citations, still no refusal rule.
+        assert "Use only facts stated in the context" in cite
+        assert "exactly as it is written on the passage's first line" in cite
+        assert REFUSAL not in cite and "don't know" not in cite
+        # grounded_v2 adds the refusal rule to cite_v1's rules.
+        assert REFUSAL in refuse
+        for rule in ("Use only facts stated in the context", "repeating its id"):
+            assert rule in cite and rule in refuse
+
+    def test_ablation_prompts_render(self) -> None:
+        for prompt_id in ("plain_v1", "cite_v1"):
+            system, user = load_prompt(prompt_id).render("What is CORS?", "[a.md#chunk_0]\ntext")
+            assert "What is CORS?" in user and "[a.md#chunk_0]" in user and system
+
     def test_released_prompts_are_unchanged(self) -> None:
         # Stored runs reference these hashes; a new prompt version must get a new id.
         assert load_prompt("grounded_v1").sha256 == GROUNDED_V1_SHA256
