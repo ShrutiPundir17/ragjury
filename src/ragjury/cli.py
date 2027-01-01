@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -45,7 +46,12 @@ from ragjury.datagen.labels import (
     write_items,
 )
 from ragjury.datagen.review import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR, GOLDEN_TARGETS
-from ragjury.datagen.schema import QUESTION_TYPES, read_questions, write_questions
+from ragjury.datagen.schema import (
+    QUESTION_TYPES,
+    GoldenQuestion,
+    read_questions,
+    write_questions,
+)
 from ragjury.datagen.smoke import DEFAULT_SMOKE_SEED, DEFAULT_SMOKE_SIZE, smoke_subset
 from ragjury.datagen.validate import file_sha256, validate_golden_set
 from ragjury.env import load_dotenv
@@ -66,6 +72,7 @@ from ragjury.judge.ragas_adapter import (
     OllamaRagasScorer,
     cross_check_run,
 )
+from ragjury.metrics.retrieval import RetrievalScores, mean_scores
 from ragjury.pipeline.base import (
     DEFAULT_CACHE_DIR,
     build_chunks,
@@ -75,9 +82,17 @@ from ragjury.pipeline.base import (
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.loaders import corpus_hash, load_corpus
 from ragjury.providers import LLMCache, LLMClient
-from ragjury.runner import DEFAULT_WORKERS, JudgeSummary, git_sha, judge_run, run_eval
+from ragjury.runner import (
+    DEFAULT_WORKERS,
+    JudgeSummary,
+    RunSummary,
+    git_sha,
+    judge_run,
+    run_eval,
+)
 from ragjury.store.db import DEFAULT_DB_PATH, RunStore
 from ragjury.store.models import Run
+from ragjury.sweep import load_sweep
 
 app = typer.Typer(
     name="ragjury",
@@ -208,10 +223,31 @@ def run(
         _fail(ValueError("--retrieval-only runs have no answers to judge; drop --judge"))
     if not corpus.is_dir():
         _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
-    store = RunStore(db)
     try:
         config = load_config(config_path)
         questions = read_questions(golden)
+    except RAGJuryError as error:
+        _fail(error)
+    summary = _run_config(config, questions, golden, corpus, db, workers, cache_dir, retrieval_only)
+    stored = summary.run
+    if judge:
+        typer.echo("")
+        _judge_and_report(db, stored.id, judge_model, corpus, workers, cache_dir)
+
+
+def _run_config(
+    config: PipelineConfig,
+    questions: Sequence[GoldenQuestion],
+    golden: Path,
+    corpus: Path,
+    db: Path,
+    workers: int,
+    cache_dir: Path,
+    retrieval_only: bool,
+) -> RunSummary:
+    """Build the pipeline, run it over ``questions``, store the run and print its summary."""
+    store = RunStore(db)
+    try:
         documents = load_corpus(corpus)
         with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
             pipeline = build_pipeline(
@@ -236,6 +272,17 @@ def run(
         _fail(error)
     finally:
         store.close()
+    _print_run_summary(summary, config, questions, db, retrieval_only)
+    return summary
+
+
+def _print_run_summary(
+    summary: RunSummary,
+    config: PipelineConfig,
+    questions: Sequence[GoldenQuestion],
+    db: Path,
+    retrieval_only: bool,
+) -> None:
     stored = summary.run
     typer.echo("")
     typer.secho(f"Run {stored.id}: {stored.status}", bold=True)
@@ -264,9 +311,142 @@ def run(
             fg=typer.colors.YELLOW,
         )
     typer.echo(f"  Stored in {db}")
-    if judge:
+
+
+@app.command("sweep")
+def sweep_command(
+    sweep_path: Annotated[Path, typer.Argument(help="Sweep file, e.g. configs/sweeps/x.yaml.")],
+    golden: Annotated[
+        Path, typer.Option("--golden", help="Golden-set file, e.g. golden_smoke.jsonl.")
+    ] = DEFAULT_DATA_DIR / "golden_set.jsonl",
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = (
+        DEFAULT_CORPUS_DIR
+    ),
+    db: Annotated[Path, typer.Option("--db", help="Run store (SQLite).")] = DEFAULT_DB_PATH,
+    workers: Annotated[
+        int, typer.Option("--workers", help="Questions answered at the same time.")
+    ] = DEFAULT_WORKERS,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+    retrieval_only: Annotated[
+        bool,
+        typer.Option("--retrieval-only", help="Only retrieve and score chunks; no answers."),
+    ] = False,
+    judge: Annotated[
+        bool, typer.Option("--judge/--no-judge", help="Judge each run after it finishes.")
+    ] = False,
+    judge_model: Annotated[
+        str,
+        typer.Option("--judge-model", help="Judge model; use a different one from the generator."),
+    ] = DEFAULT_JUDGE_MODEL,
+    rerun: Annotated[
+        bool,
+        typer.Option("--rerun", help="Run every config, even ones this sweep already completed."),
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="List the configs and exit without running.")
+    ] = False,
+) -> None:
+    """Run every config a sweep file describes, one after another, and compare them.
+
+    A config already completed on the same golden set in the same mode is skipped, so an
+    interrupted sweep resumes where it stopped (``--rerun`` runs everything again).
+    """
+    load_dotenv()
+    if retrieval_only and judge:
+        _fail(ValueError("--retrieval-only runs have no answers to judge; drop --judge"))
+    try:
+        sweep = load_sweep(sweep_path)
+        questions = read_questions(golden)
+    except RAGJuryError as error:
+        _fail(error)
+    configs = [sweep.base, *sweep.configs]
+    mode = "retrieval" if retrieval_only else None
+    done = {} if rerun else _completed_runs(db, file_sha256(golden), mode)
+    typer.secho(
+        f"Sweep {sweep.spec.name} ({sweep.spec.mode}): {len(configs)} configs, the base first",
+        bold=True,
+    )
+    for config in configs:
+        previous = done.get(config.config_hash())
+        note = f"  (done: {previous})" if previous else ""
+        typer.echo(f"  {config.name}{note}")
+    if dry_run:
+        return
+    if not corpus.is_dir():
+        _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
+    rows: list[tuple[str, str, RetrievalScores | None]] = []
+    for number, config in enumerate(configs, 1):
         typer.echo("")
-        _judge_and_report(db, stored.id, judge_model, corpus, workers, cache_dir)
+        typer.secho(f"[{number}/{len(configs)}] {config.name}", bold=True)
+        previous = done.get(config.config_hash())
+        if previous is not None:
+            typer.echo(f"  Already completed as {previous}; skipped")
+            rows.append((config.name, previous, _stored_retrieval(db, previous)))
+            continue
+        try:
+            summary = _run_config(
+                config, questions, golden, corpus, db, workers, cache_dir, retrieval_only
+            )
+        except typer.Exit:
+            rows.append((config.name, "failed", None))
+            continue
+        rows.append((config.name, summary.run.id, summary.retrieval))
+        if judge:
+            typer.echo("")
+            _judge_and_report(db, summary.run.id, judge_model, corpus, workers, cache_dir)
+    typer.echo("")
+    typer.secho(f"Sweep {sweep.spec.name} finished", bold=True)
+    for name, run_id, scores in rows:
+        if scores is None:
+            typer.echo(f"  {name:48} {run_id}")
+        else:
+            typer.echo(
+                f"  {name:48} recall@{scores.k} {scores.recall:.3f} · MRR"
+                f" {scores.reciprocal_rank:.3f} · nDCG {scores.ndcg:.3f}  {run_id}"
+            )
+
+
+def _completed_runs(db: Path, dataset_hash: str, mode: str | None) -> dict[str, str]:
+    """Newest completed run id by config hash, for one golden set and mode."""
+    if not db.exists():
+        return {}
+    store = RunStore(db)
+    try:
+        runs = store.list_runs()
+    finally:
+        store.close()
+    done: dict[str, str] = {}
+    for run in runs:  # newest first
+        if run.status == "completed" and run.dataset_hash == dataset_hash and run.mode == mode:
+            done.setdefault(run.config_hash, run.id)
+    return done
+
+
+def _stored_retrieval(db: Path, run_id: str) -> RetrievalScores | None:
+    """Mean retrieval scores of a stored run, as `run_eval` summarises them."""
+    store = RunStore(db)
+    try:
+        run = store.get_run(run_id)
+        results = store.results(run_id)
+    finally:
+        store.close()
+    if run is None:
+        return None
+    scored = [
+        RetrievalScores(
+            k=run.k,
+            hit=r.hit,
+            recall=r.recall or 0.0,
+            precision=r.precision or 0.0,
+            reciprocal_rank=r.rr or 0.0,
+            ndcg=r.ndcg or 0.0,
+        )
+        for r in results
+        if r.hit is not None
+    ]
+    return mean_scores(scored) if scored else None
 
 
 @app.command("judge")
