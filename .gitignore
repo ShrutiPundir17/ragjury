@@ -39,3 +39,6 @@ training/outputs/
 .idea/
 .DS_Store
 .ipynb_checkpoints/
+
+# Fine-tuning pairs hold full corpus text; rebuild with `ragjury train data`.
+data/training/
