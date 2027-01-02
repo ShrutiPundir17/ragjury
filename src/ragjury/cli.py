@@ -101,8 +101,16 @@ from ragjury.training.data import (
     QUESTIONS_PER_CHUNK,
     TrainingDataBuilder,
     gold_chunk_ids,
+    read_pairs,
     training_chunks,
     write_pairs,
+)
+from ragjury.training.trainers import (
+    EMBEDDER_BASE,
+    RERANKER_BASE,
+    TrainSettings,
+    train_embedder,
+    train_reranker,
 )
 
 app = typer.Typer(
@@ -754,6 +762,80 @@ def train_data(
     reasons = ", ".join(f"{r} {n}" for r, n in sorted(report.rejections.items()))
     typer.echo(f"Dropped: {reasons or 'none'}")
     typer.echo(f"LLM calls: {report.calls} ({report.cached_calls} from cache)")
+
+
+def _train(
+    kind: str,
+    data: Path,
+    out: Path,
+    base: str,
+    settings: TrainSettings,
+) -> None:
+    """Load the pairs, fine-tune one model and print its validation scores."""
+    train_path, val_path = data / "train.jsonl", data / "val.jsonl"
+    for path in (train_path, val_path):
+        if not path.is_file():
+            _fail(DatasetError(f"{path} not found; run `ragjury train data` first"))
+    train, val = read_pairs(train_path), read_pairs(val_path)
+    if not train or not val:
+        _fail(DatasetError(f"{data} needs training and validation pairs"))
+    try:
+        import accelerate  # noqa: F401  # the trainers need it
+    except ImportError:
+        _fail(RAGJuryError("training needs the train extra: uv sync --extra train"))
+    _progress(f"Fine-tuning {base} on {len(train)} pairs ({len(val)} for validation) into {out}")
+    trainer = train_embedder if kind == "embedder" else train_reranker
+    result = trainer(train, val, out, base_model=base, settings=settings, progress=_progress)
+    for name, after in result.after.items():
+        before = result.before.get(name)
+        change = f" ({after - before:+.4f})" if before is not None else ""
+        typer.echo(f"  val {name}: {before} -> {after}{change}")
+    typer.echo(f"Saved the fine-tuned {kind} to {out}")
+
+
+_DEVICE_HELP = "mps, cuda or cpu; default: the best available."
+
+
+@train_app.command("embedder")
+def train_embedder_command(
+    data: Annotated[Path, typer.Option("--data", help="Folder with train.jsonl, val.jsonl.")] = (
+        Path("data/training")
+    ),
+    out: Annotated[Path, typer.Option("--out", help="Folder to save the model in.")] = Path(
+        "models/bge-small-fastapi"
+    ),
+    base: Annotated[str, typer.Option("--base", help="Model to start from.")] = EMBEDDER_BASE,
+    epochs: Annotated[int, typer.Option("--epochs", min=1)] = 1,
+    batch_size: Annotated[int, typer.Option("--batch-size", min=2)] = 32,
+    learning_rate: Annotated[float, typer.Option("--lr")] = 2e-5,
+    negatives: Annotated[int, typer.Option("--negatives", min=0, max=4)] = 3,
+    device: Annotated[str | None, typer.Option("--device", help=_DEVICE_HELP)] = None,
+) -> None:
+    """Fine-tune the embedder with in-batch and hard negatives (MNRL)."""
+    settings = TrainSettings(epochs=epochs, learning_rate=learning_rate, batch_size=batch_size,
+                             negatives=negatives, device=device)  # fmt: skip
+    _train("embedder", data, out, base, settings)
+
+
+@train_app.command("reranker")
+def train_reranker_command(
+    data: Annotated[Path, typer.Option("--data", help="Folder with train.jsonl, val.jsonl.")] = (
+        Path("data/training")
+    ),
+    out: Annotated[Path, typer.Option("--out", help="Folder to save the model in.")] = Path(
+        "models/bge-reranker-fastapi"
+    ),
+    base: Annotated[str, typer.Option("--base", help="Model to start from.")] = RERANKER_BASE,
+    epochs: Annotated[int, typer.Option("--epochs", min=1)] = 1,
+    batch_size: Annotated[int, typer.Option("--batch-size", min=2)] = 16,
+    learning_rate: Annotated[float, typer.Option("--lr")] = 2e-5,
+    negatives: Annotated[int, typer.Option("--negatives", min=1, max=4)] = 3,
+    device: Annotated[str | None, typer.Option("--device", help=_DEVICE_HELP)] = None,
+) -> None:
+    """Fine-tune the cross-encoder reranker on (question, chunk, relevant or not) rows."""
+    settings = TrainSettings(epochs=epochs, learning_rate=learning_rate, batch_size=batch_size,
+                             negatives=negatives, device=device)  # fmt: skip
+    _train("reranker", data, out, base, settings)
 
 
 golden_app = typer.Typer(help="Build and check the golden set.", no_args_is_help=True)

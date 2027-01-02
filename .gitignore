@@ -42,3 +42,6 @@ training/outputs/
 
 # Fine-tuning pairs hold full corpus text; rebuild with `ragjury train data`.
 data/training/
+
+# Fine-tuned models; rebuild with `ragjury train embedder` / `ragjury train reranker`.
+models/
