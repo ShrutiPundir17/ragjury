@@ -37,6 +37,9 @@ ragas = [
     "openai>=1.40",
     "ragas>=0.4.4,<0.5",
 ]
+train = [
+    "accelerate>=1.16.0",
+]
 
 [dependency-groups]
 dev = [
@@ -102,6 +105,11 @@ files = ["src", "tests"]
 strict = true
 warn_unreachable = true
 pretty = true
+
+[[tool.mypy.overrides]]
+# Training-only libraries without type information.
+module = ["datasets", "datasets.*", "accelerate", "accelerate.*"]
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "tests.*"

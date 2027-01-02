@@ -17,6 +17,7 @@ changed prefix never returns a stale vector.
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import threading
 from collections.abc import Sequence
@@ -53,6 +54,24 @@ _PREFIXES: tuple[tuple[str, str, str], ...] = (
 )
 
 
+def _saved_prefixes(folder: Path) -> tuple[str, str] | None:
+    """The ``query`` and ``document`` prompts a local model folder stores, if any.
+
+    Fine-tuned models are saved with the prefixes they were trained with (see
+    `ragjury.training.trainers`), because a local path does not match `_PREFIXES`.
+    """
+    path = folder / "config_sentence_transformers.json"
+    if not path.is_file():
+        return None
+    try:
+        prompts = json.loads(path.read_text(encoding="utf-8")).get("prompts") or {}
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(prompts, dict) or not {"query", "document"} & prompts.keys():
+        return None
+    return str(prompts.get("query", "")), str(prompts.get("document", ""))
+
+
 def default_prefixes(model_name: str) -> tuple[str, str]:
     """Return the (query, document) instruction prefixes a model expects.
 
@@ -62,6 +81,9 @@ def default_prefixes(model_name: str) -> tuple[str, str]:
     Returns:
         The two prefixes; empty strings for models that need none.
     """
+    saved = _saved_prefixes(Path(model_name))
+    if saved is not None:
+        return saved
     lowered = model_name.lower()
     for model_prefix, query_prefix, document_prefix in _PREFIXES:
         if lowered.startswith(model_prefix):

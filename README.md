@@ -484,6 +484,31 @@ pages are never trained on. `report.json` records the settings, the golden set's
 how many questions each rule dropped. The files hold corpus text, so they are git-ignored
 like the corpus.
 
+## Fine-tune the embedder and the reranker
+
+```bash
+uv sync --extra train                       # adds accelerate, needed for training
+uv run ragjury train embedder               # bge-small -> models/bge-small-fastapi
+uv run ragjury train reranker               # bge-reranker-base -> models/bge-reranker-fastapi
+```
+
+Both read `data/training/` and train on the best device available (Apple Silicon `mps`,
+CUDA or CPU; `--device` picks one). Quit Ollama first on a 16 GB Mac, or the GPU runs out
+of memory.
+
+- **Embedder:** `MultipleNegativesRankingLoss`. Each question must score its own chunk
+  above the batch's other chunks and its 3 hard negatives; batch 32, 1 epoch, learning rate
+  2e-5, 10% warmup. The query prefix the base model expects is added to every question and
+  stored in the saved model, so the harness uses the same prefix when it loads the folder.
+- **Reranker:** a cross-encoder trained with binary cross-entropy on (question, chunk, 1 or
+  0) rows: the right chunk and 3 hard negatives per question; batch 16.
+
+Before and after training, each model is scored on the validation pairs (recall@5, MRR@10
+and nDCG@10 for the embedder; MRR@10, nDCG@10 and MAP for the reranker). The best epoch is
+kept, and the scores and settings are saved with the model in `ragjury_training.json`.
+`models/` is git-ignored. To try a fine-tuned model, point a pipeline config at its folder,
+e.g. `embedder: models/bge-small-fastapi`.
+
 ## What the experiments found
 
 Phase 8 ran in two stages on the full 100-question golden set, all with local models.
