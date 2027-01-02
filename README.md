@@ -1,6 +1,8 @@
 # RAGJury
 
 [![CI](https://github.com/ShrutiPundir17/ragjury/actions/workflows/ci.yml/badge.svg)](https://github.com/ShrutiPundir17/ragjury/actions/workflows/ci.yml)
+[![Eval](https://github.com/ShrutiPundir17/ragjury/actions/workflows/eval.yml/badge.svg)](https://github.com/ShrutiPundir17/ragjury/actions/workflows/eval.yml)
+[![Docker](https://github.com/ShrutiPundir17/ragjury/actions/workflows/docker.yml/badge.svg)](https://github.com/ShrutiPundir17/ragjury/actions/workflows/docker.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 
@@ -12,8 +14,9 @@ with an LLM judge that is checked against human labels first. Every run is store
 config, cost and latency, and a CI gate fails a pull request only when quality drops by a
 statistically real amount.
 
-> **Status:** early development. Phase 1 of 9 is done: the baseline RAG pipeline answers
-> questions with citations. Evaluation arrives in the next phases.
+> **Status:** phases 1 to 8 of 9 are done: golden set, retrieval metrics, a calibrated
+> judge, the statistical gate, the dashboard and the experiments below. Phase 9 (packaging
+> and deployment) and fine-tuning the embedder and reranker are in progress.
 
 ## Principles
 
@@ -37,6 +40,27 @@ The answer cites the chunks it used, for example `[tutorial/cors.md#chunk_2]`, a
 "I don't know based on the provided documents." when the docs don't cover the question.
 The first run embeds the corpus (about a minute on a laptop); later runs reuse the caches in
 `.cache/ragjury/`. Settings live in [configs/pipelines/baseline.yaml](configs/pipelines/baseline.yaml).
+
+## Run it with Docker
+
+No Python or Ollama install needed, only Docker:
+
+```bash
+docker compose up -d                                          # Ollama + the dashboard
+docker compose exec ollama ollama pull qwen2.5:7b-instruct    # generator (4.7 GB)
+docker compose run --rm ragjury corpus fetch configs/corpus/fastapi.yaml
+docker compose run --rm ragjury run --retrieval-only          # seconds, no LLM
+docker compose run --rm ragjury run                           # answers the 100 questions
+```
+
+The dashboard is at http://localhost:8501. [`docker-compose.yml`](docker-compose.yml) starts
+Ollama and the image `ghcr.io/shrutipundir17/ragjury`, which CI builds, tests and publishes
+from `main`. Every `ragjury` command works after `docker compose run --rm ragjury`. Both
+ports are published on 127.0.0.1 only, so nothing is reachable from the network. The
+committed configs, golden set and labels are copied into the `ragjury` volume on first
+start; runs, caches and the corpus stay there between restarts. Ollama in Docker runs on the
+CPU on a Mac, which is slow for 7B models; there, run Ollama natively and set
+`OLLAMA_HOST=http://host.docker.internal:11434`.
 
 ## Draft golden-set questions
 
