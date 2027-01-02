@@ -1336,6 +1336,14 @@ def dashboard(
         Path, typer.Option("--prices", help="Reference API price, for the Pareto page's costs.")
     ] = DEFAULT_PRICES,
     port: Annotated[int, typer.Option("--port", help="Port to serve on.")] = 8501,
+    host: Annotated[
+        str,
+        typer.Option(
+            "--host",
+            help="Address to listen on. Keep localhost unless a container maps the port "
+            "to your machine only (docker-compose.yml publishes it on 127.0.0.1).",
+        ),
+    ] = "localhost",
 ) -> None:
     """Open the Streamlit dashboard in your browser."""
     app_path = Path(__file__).parent / "dashboard" / "app.py"
@@ -1350,10 +1358,13 @@ def dashboard(
         "RAGJURY_PRICES": str(prices.resolve()),
     }
     command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
-    # Localhost only: the Review and Label pages write files, so it must not be reachable from the
-    # network. Headless skips Streamlit's first-run email prompt, which blocks the terminal.
-    command += ["--server.address", "localhost", "--server.port", str(port)]
+    # Localhost by default: the Review and Label pages write files, so the dashboard must not
+    # be reachable from the network. Inside a container it listens on 0.0.0.0 and Docker
+    # publishes the port on 127.0.0.1 only. Headless skips Streamlit's first-run email
+    # prompt, which blocks the terminal.
+    command += ["--server.address", host, "--server.port", str(port)]
     command += ["--server.headless", "true"]
     command += ["--browser.gatherUsageStats", "false"]
-    typer.echo(f"Opening the dashboard at http://localhost:{port} (Ctrl+C to stop)")
+    shown = "localhost" if host in {"0.0.0.0", "::"} else host
+    typer.echo(f"Opening the dashboard at http://{shown}:{port} (Ctrl+C to stop)")
     raise typer.Exit(subprocess.call(command, env=env))

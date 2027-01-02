@@ -1,0 +1,12 @@
+# Only what the image needs: the package, its lock and the committed project files.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!configs/
+!data/golden/
+!data/labels/
+!docs/calibration/
+!docker-entrypoint.sh
+**/__pycache__

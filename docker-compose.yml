@@ -1,0 +1,35 @@
+# RAGJury with Ollama, on one machine:
+#   docker compose up -d
+#   docker compose exec ollama ollama pull qwen2.5:7b-instruct   # generator
+#   docker compose exec ollama ollama pull phi4:14b              # judge
+#   docker compose run --rm ragjury corpus fetch configs/corpus/fastapi.yaml
+#   docker compose run --rm ragjury run                          # answer the golden set
+#   open http://localhost:8501                                   # the dashboard
+# Both ports are published on 127.0.0.1 only: nothing is reachable from the network.
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.26
+    volumes:
+      - ollama:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    restart: unless-stopped
+
+  ragjury:
+    image: ghcr.io/shrutipundir17/ragjury:latest
+    build: .
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_NUM_CTX: "8192"
+    volumes:
+      - ragjury:/work
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped
+
+volumes:
+  ollama:
+  ragjury:
