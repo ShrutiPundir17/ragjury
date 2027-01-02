@@ -5,7 +5,9 @@
 
 FROM python:3.11-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /bin/uv
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_LOCKED=1 UV_PYTHON_DOWNLOADS=never
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_LOCKED=1 UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+# The environment is built where it will live: its scripts hard-code their Python's path.
 WORKDIR /src
 # Dependencies first, so code changes reuse this layer.
 COPY pyproject.toml uv.lock README.md ./
@@ -21,7 +23,7 @@ LABEL org.opencontainers.image.title="RAGJury" \
       org.opencontainers.image.source="https://github.com/ShrutiPundir17/ragjury" \
       org.opencontainers.image.licenses="MIT"
 RUN useradd --create-home --uid 1000 ragjury
-COPY --from=build /src/.venv /opt/venv
+COPY --from=build /opt/venv /opt/venv
 # The committed project files the commands read by default; copied into /work on start.
 COPY configs /opt/ragjury/configs
 COPY data/golden /opt/ragjury/data/golden
