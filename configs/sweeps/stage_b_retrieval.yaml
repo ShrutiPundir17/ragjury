@@ -1,0 +1,8 @@
+# Phase 8 Stage B, part 1: full runs (answers + judge) of the baseline and the two retrieval
+# changes that helped in Stage A. Run with a fresh LLM cache so latency is measured.
+name: stage-b-retrieval
+base: ../pipelines/baseline.yaml
+mode: one-at-a-time
+vary:
+  retriever: [hybrid]
+  reranker: [BAAI/bge-reranker-base]

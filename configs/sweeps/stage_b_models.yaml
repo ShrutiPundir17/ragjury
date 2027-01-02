@@ -1,0 +1,8 @@
+# Phase 8 Stage B, part 2: on the best retrieval (reranked), swap the generator and the
+# prompt one at a time. plain_v1 -> cite_v1 -> grounded_v2 (the base) adds one rule each.
+name: stage-b-models
+base: ../pipelines/reranked.yaml
+mode: one-at-a-time
+vary:
+  generator_model: [llama3.1:8b, gemma2:9b]
+  prompt_id: [plain_v1, cite_v1]

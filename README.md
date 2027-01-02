@@ -457,6 +457,81 @@ questions. Dense retrieval scores the query against every chunk instead of using
 approximate search, and gives ties (the docs repeat some code snippets word for word) to the
 earlier chunk, so a run repeats exactly.
 
+## What the experiments found
+
+Phase 8 ran in two stages on the full 100-question golden set, all with local models.
+Everything below is stored in `runs.db` and can be reproduced:
+
+```bash
+uv run ragjury sweep configs/sweeps/stage_a_retrieval.yaml --retrieval-only     # ~2 min
+uv run ragjury sweep configs/sweeps/stage_b_retrieval.yaml --rerun --cache-dir .cache/stage-b
+uv run ragjury sweep configs/sweeps/stage_b_models.yaml --cache-dir .cache/stage-b
+uv run ragjury judge <run-id>                                                    # each Stage B run
+```
+
+CIs are 95% bootstrap intervals over questions, and p is a two-sided paired permutation test
+on the questions both runs scored. With 85 answerable and 15 unanswerable questions, only
+large differences reach p < 0.05, so "not significant" below means "not shown", not "no effect".
+
+### Stage A: retrieval only (12 configs, one change at a time from the baseline)
+
+| Config | recall@k | MRR | nDCG | vs baseline |
+|---|---|---|---|---|
+| baseline (recursive 512/64, bge-small, dense, top 5) | 0.847 | 0.770 | 0.725 | |
+| + reranker `bge-reranker-base` | 0.904 | 0.841 | 0.796 | MRR +0.072 (p = 0.033), nDCG +0.071 (p = 0.007) |
+| + hybrid retriever | 0.888 | 0.812 | 0.769 | +0.04 on each, not significant (p 0.05 to 0.22) |
+| + hybrid + reranker | 0.894 | 0.832 | 0.787 | no better than the reranker alone |
+| + top_k 10 | 0.888 @10 | 0.775 | 0.741 | more found by reading more chunks |
+| + fixed or heading chunker, or BM25 | 0.825 to 0.841 | 0.70 to 0.77 | 0.69 to 0.72 | no real difference |
+| + top_k 3 | 0.737 @3 | 0.755 | 0.684 | worse (p < 0.05) |
+| + MiniLM embedder | 0.771 | 0.676 | 0.632 | worse (p < 0.05) |
+| + chunk size 256 | 0.759 | 0.651 | 0.627 | worse (p < 0.05) |
+| + no overlap | 0.749 | 0.663 | 0.626 | worse (p < 0.05) |
+
+Chunk size 1024 is left out because the embedder's 512-token window caps chunks at 510
+tokens, the same as 512. `nomic-embed-text` is left out because it needs
+`trust_remote_code`.
+
+### Stage B: full runs, answered and judged by `phi4:14b`
+
+| Config | Correctness | Faithfulness | Refusal | Recall@5 | p95 latency | Cost / 100 |
+|---|---|---|---|---|---|---|
+| **baseline** (qwen2.5 7B, `grounded_v2`) | 0.941 | 0.988 | 0.867 | 0.847 | 57 s | $0.040 |
+| + hybrid retriever | **0.976** | 0.992 | 0.867 | 0.888 | 65 s | $0.041 |
+| + reranker (`reranked`) | 0.929 | 0.983 | 0.800 | 0.904 | 82 s | $0.041 |
+| reranked + llama3.1 8B | 0.953 | 0.960 | 0.400 | 0.904 | 82 s | $0.041 |
+| reranked + gemma2 9B | 0.894 | 0.977 | **1.000** | 0.904 | 98 s | $0.043 |
+| reranked + `plain_v1` prompt | 0.965 | 0.929 | 0.133 | 0.904 | 213 s | $0.040 |
+| reranked + `cite_v1` prompt | 0.929 | 0.958 | 0.200 | 0.904 | 74 s | $0.041 |
+
+Cost prices each run's generator tokens at the reference list price in
+`configs/prices.yaml`. Latency was measured with 4 questions answered at once on a 16 GB
+Mac that was short of memory, so it is only good for coarse comparisons. The reranker's own
+step takes about 3 s per question, yet the gaps between runs are much larger. `plain_v1`
+produced only slightly longer answers than the others (180 tokens on average against 138)
+but took three times as long. One `cite_v1` verdict could not be reached and is stored as
+a judge error.
+
+**What this shows**
+
+- **The best config is baseline + hybrid retrieval.** Correctness rises from 0.941 to 0.976
+  (+0.035, 95% CI -0.012 to +0.094, p = 0.37; 5 of 85 questions change). Recall, faithfulness
+  and refusal are as good or better, and it adds about 8 s of p95 latency and $0.001 per 100
+  questions. The gain is not significant on 100 questions, so the gate baseline stays the
+  plain baseline until a larger golden set confirms it.
+- **Better retrieval did not mean better answers.** The reranker is the only significant
+  retrieval gain (Stage A), but with correctness already at 0.94 on the baseline the answers
+  did not improve (-0.012, CI -0.059 to +0.035), and the reranker makes every answer slower.
+- **The refusal rule is what keeps answers honest.** On the same retrieval, `plain_v1` and
+  `cite_v1` decline 13% and 20% of the unanswerable questions, against 80% for `grounded_v2`
+  (p = 0.002 and 0.004). Correctness on answerable questions does not change. The one
+  sentence "say you don't know when the context is not enough" is worth more than any
+  retrieval change here.
+- **Generators trade honesty for coverage.** llama3.1 8B declines only 40% of the
+  unanswerable questions (-0.40 against qwen on the same retrieval, p = 0.033) and makes up
+  answers to the rest. gemma2 9B declines all of them but has the lowest correctness (0.894,
+  not significant) and the highest latency. qwen2.5 7B is the best balance.
+
 ## Development
 
 ```bash
