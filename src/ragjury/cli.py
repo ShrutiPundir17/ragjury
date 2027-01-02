@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import os
+import random
 import subprocess
 import sys
 from collections import Counter
@@ -77,10 +78,12 @@ from ragjury.pipeline.base import (
     DEFAULT_CACHE_DIR,
     build_chunks,
     build_pipeline,
+    pipeline_chunks,
     stored_run_chunks,
 )
 from ragjury.pipeline.embedders import ModelTokenizer, make_embedder
 from ragjury.pipeline.loaders import corpus_hash, load_corpus
+from ragjury.pipeline.retrievers import BM25Retriever, DenseRetriever
 from ragjury.providers import LLMCache, LLMClient
 from ragjury.runner import (
     DEFAULT_WORKERS,
@@ -93,6 +96,14 @@ from ragjury.runner import (
 from ragjury.store.db import DEFAULT_DB_PATH, RunStore
 from ragjury.store.models import Run
 from ragjury.sweep import load_sweep
+from ragjury.training.data import (
+    PROMPT_VERSION,
+    QUESTIONS_PER_CHUNK,
+    TrainingDataBuilder,
+    gold_chunk_ids,
+    training_chunks,
+    write_pairs,
+)
 
 app = typer.Typer(
     name="ragjury",
@@ -661,6 +672,88 @@ def corpus_fetch(
         _fail(error)
     typer.echo(f"Wrote {result.documents} documents to {result.path}")
     typer.echo(f"corpus_hash: {result.corpus_hash}")
+
+
+train_app = typer.Typer(help="Fine-tune the embedder and the reranker.", no_args_is_help=True)
+app.add_typer(train_app, name="train")
+
+
+@train_app.command("data")
+def train_data(
+    config_path: Annotated[
+        Path, typer.Option("--config", "-c", help="Pipeline whose chunks and embedder to use.")
+    ] = Path("configs/pipelines/baseline.yaml"),
+    golden: Annotated[
+        Path, typer.Option("--golden", help="Golden set to keep out of the training data.")
+    ] = DEFAULT_DATA_DIR / "golden_set.jsonl",
+    corpus: Annotated[Path, typer.Option("--corpus", help="Folder of Markdown documents.")] = (
+        DEFAULT_CORPUS_DIR
+    ),
+    out: Annotated[Path, typer.Option("--out", help="Folder for train.jsonl and val.jsonl.")] = (
+        Path("data/training")
+    ),
+    model: Annotated[str, typer.Option("--model", help="LLM that drafts the questions.")] = (
+        "qwen2.5:7b-instruct"
+    ),
+    per_chunk: Annotated[
+        int, typer.Option("--per-chunk", min=1, max=10, help="Questions asked for per chunk.")
+    ] = QUESTIONS_PER_CHUNK,
+    limit: Annotated[
+        int | None, typer.Option("--limit", min=1, help="Draft from only this many chunks.")
+    ] = None,
+    workers: Annotated[int, typer.Option("--workers", min=1, help="LLM calls at once.")] = 4,
+    cache_dir: Annotated[
+        Path, typer.Option("--cache-dir", help="LLM and embedding cache folder.")
+    ] = DEFAULT_CACHE_DIR,
+) -> None:
+    """Draft training pairs from chunks that hold no golden-set gold text."""
+    load_dotenv()
+    if not corpus.is_dir():
+        _fail(CorpusError(f"corpus folder {corpus} not found; run `make corpus` first"))
+    try:
+        config = load_config(config_path)
+        questions = read_questions(golden)
+        chunks = pipeline_chunks(config, corpus, progress=_progress)
+        gold = gold_chunk_ids(chunks, questions)
+        pool = [chunk for chunk in chunks if chunk.chunk_id not in gold]
+        sources = training_chunks(chunks, questions)
+        if limit is not None:
+            sources = random.Random(42).sample(sources, min(limit, len(sources)))
+        embedder = make_embedder(config, cache_path=cache_dir / "embeddings.sqlite")
+        dense = DenseRetriever(embedder)
+        keyword = BM25Retriever()
+        _progress(f"Indexing {len(pool)} chunks without gold text ({len(gold)} left out)")
+        dense.index(pool)
+        keyword.index(pool)
+        with LLMClient(cache=LLMCache(cache_dir / "llm.sqlite")) as client:
+            builder = TrainingDataBuilder(client, model, embedder, dense, keyword, questions,
+                                          per_chunk=per_chunk, workers=workers)  # fmt: skip
+            _progress(
+                f"Drafting {per_chunk} questions each from {len(sources)} chunks with {model}"
+            )
+            report = builder.build(sources, progress=_progress)
+    except RAGJuryError as error:
+        _fail(error)
+    train, val = report.split("train"), report.split("val")
+    write_pairs(out / "train.jsonl", train)
+    write_pairs(out / "val.jsonl", val)
+    summary = {
+        "prompt_version": PROMPT_VERSION,
+        "model": model,
+        "pipeline_config": config.name,
+        "golden_sha256": file_sha256(golden),
+        "per_chunk": per_chunk,
+        "source_chunks": len(sources),
+        "gold_chunks_excluded": len(gold),
+        "train_pairs": len(train),
+        "val_pairs": len(val),
+        "rejections": dict(sorted(report.rejections.items())),
+    }
+    (out / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"Wrote {len(train)} train and {len(val)} validation pairs to {out}")
+    reasons = ", ".join(f"{r} {n}" for r, n in sorted(report.rejections.items()))
+    typer.echo(f"Dropped: {reasons or 'none'}")
+    typer.echo(f"LLM calls: {report.calls} ({report.cached_calls} from cache)")
 
 
 golden_app = typer.Typer(help="Build and check the golden set.", no_args_is_help=True)

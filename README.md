@@ -457,6 +457,33 @@ questions. Dense retrieval scores the query against every chunk instead of using
 approximate search, and gives ties (the docs repeat some code snippets word for word) to the
 earlier chunk, so a run repeats exactly.
 
+## Build fine-tuning data
+
+```bash
+uv run ragjury train data                   # ~2-3 h with qwen2.5 7B on a laptop
+uv run ragjury train data --limit 20        # a quick look at 20 chunks
+```
+
+Fine-tuning the embedder and the reranker needs (question, right chunk, wrong chunks)
+examples, and the golden set must never be one of them, or the improvement would be fake.
+`ragjury train data` drafts 8 questions per chunk with a local LLM, from the chunks of the
+baseline pipeline that hold no golden-set gold text (127 of 749 are left out). It keeps a
+question only if:
+
+- it ends with "?" and stands alone (no "the passage says");
+- its supporting quote is found in the chunk, so the answer is really there;
+- it is not a repeat of an earlier question (80% of the same words);
+- it is not a paraphrase of a golden-set question (cosine similarity 0.9 or more with the
+  base embedder);
+- BM25 and the base embedder do not both already rank its chunk first (nothing to learn).
+
+Each kept question gets up to 4 hard negatives: the chunks the base embedder ranks highest
+that are not the right chunk, do not overlap it and are not in its section. Documents, not
+chunks, are split 90/10 into `data/training/train.jsonl` and `val.jsonl`, so validation
+pages are never trained on. `report.json` records the settings, the golden set's hash and
+how many questions each rule dropped. The files hold corpus text, so they are git-ignored
+like the corpus.
+
 ## What the experiments found
 
 Phase 8 ran in two stages on the full 100-question golden set, all with local models.
