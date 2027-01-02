@@ -440,6 +440,27 @@ writes `gate_report.md`, the Markdown table that the PR comment will use:
 The report also notes anything that makes two runs hard to compare: a different judge
 model, corpus, golden set or retrieval cut-off.
 
+### The gate on every pull request
+
+[`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every pull request and
+on `main`, with no LLM and no API key, so it is free and works for forks too. It fetches the
+pinned corpus, runs `ragjury run --retrieval-only` on all 100 golden questions with the
+baseline pipeline, and gates recall@k with
+[`configs/gate_retrieval.yaml`](configs/gate_retrieval.yaml) against the retrieval baseline
+`configs/gate_retrieval_baseline.json`. With 100 shared questions the full rule applies: a
+recall drop of more than 0.05 fails when it is significant. The report is posted as a
+comment on the pull request and updated in place on every push; the run store is kept as a
+workflow artifact for 14 days.
+
+Pull requests from forks get the check but no comment, because their token cannot write
+comments. The comment is posted by a second job that only reads the report, so the pull
+request's code never runs with write access.
+
+Answer quality (faithfulness, correctness and refusal) needs a generator and a judge, so it
+is gated locally with `configs/gate.yaml` on runs answered and judged with Ollama. On Stage
+A's runs, the retrieval gate fails a pipeline without chunk overlap (recall 0.847 to 0.749,
+p = 0.010) and passes the baseline against itself.
+
 ### Proof that the gate works
 
 Both runs below are 100 questions, judged by `phi4:14b`, against the committed baseline:

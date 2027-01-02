@@ -1,0 +1,89 @@
+name: Eval
+
+# Retrieval quality gate on every pull request: no LLM and no API key, so it is free and
+# works for forks too. It retrieves chunks for all 100 golden questions with the baseline
+# pipeline, checks recall@k against configs/gate_retrieval_baseline.json and posts the
+# report as a PR comment. Answer quality is gated locally with configs/gate.yaml.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1"
+  HF_HUB_DISABLE_XET: "1"  # plain HTTPS downloads; xet has stalled on slow links
+
+jobs:
+  eval:
+    name: Retrieval gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync
+      - name: Restore the embedder and the embedding cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface
+            .cache/ragjury/embeddings.sqlite
+          key: eval-${{ hashFiles('configs/corpus/fastapi.yaml', 'configs/pipelines/baseline.yaml') }}
+          restore-keys: eval-
+      - name: Fetch the pinned corpus
+        run: uv run --no-sync ragjury corpus fetch configs/corpus/fastapi.yaml
+      - name: Retrieve for every golden question (no answers, no LLM)
+        run: |
+          uv run --no-sync ragjury run --retrieval-only \
+            --config configs/pipelines/baseline.yaml --workers 4
+      - name: Gate recall against the retrieval baseline
+        id: gate
+        run: uv run --no-sync ragjury gate --config configs/gate_retrieval.yaml
+      - name: Upload the report and the run store
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: eval-report
+          path: |
+            gate_report.md
+            runs.db
+          if-no-files-found: ignore
+          retention-days: 14
+
+  comment:
+    name: Post the report
+    needs: eval
+    # Only pull requests from this repository: a fork's token cannot write comments.
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.eval.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true  # no artifact when the eval failed before writing one
+        with:
+          name: eval-report
+      - name: Say so when no report was written
+        run: |
+          [ -f gate_report.md ] || printf '## RAGJury quality gate: ⚠️ no report\n\nThe eval job failed before the gate ran; see the workflow logs.\n' > gate_report.md
+      - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
+        with:
+          header: ragjury-eval
+          path: gate_report.md

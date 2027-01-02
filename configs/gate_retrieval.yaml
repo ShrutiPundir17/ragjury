@@ -1,0 +1,9 @@
+# Retrieval-only gate for pull requests: no LLM, no API key, about 3 minutes in CI.
+# `ragjury run --retrieval-only` scores the chunks every golden question retrieves, and this
+# gate checks recall@k against a retrieval-only baseline. Answer quality (faithfulness,
+# correctness, refusal) is gated by configs/gate.yaml, on runs answered and judged locally.
+baseline: gate_retrieval_baseline.json # relative to this file
+alpha: 0.05
+min_questions_for_test: 50
+metrics:
+  recall: { floor: 0.75, max_drop: 0.05 } # recall@k over questions with gold spans
